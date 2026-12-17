@@ -1,0 +1,613 @@
+"""HER — FastAPI backend for the hackathon MVP."""
+from __future__ import annotations
+
+import json
+import sqlite3
+from datetime import datetime, timedelta, timezone
+from typing import Generator, Optional
+
+from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+
+from . import career
+from .db import get_conn, init_db
+from .security import hash_password, make_token, read_token, verify_password
+
+app = FastAPI(title="HER API", version="1.0.0", description="A space of her own.")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:4173",
+        "http://127.0.0.1:4173",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.on_event("startup")
+def startup() -> None:
+    init_db()
+
+
+def db() -> Generator[sqlite3.Connection, None, None]:
+    conn = get_conn()
+    try:
+        yield conn
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def current_user(
+    authorization: Optional[str] = Header(default=None),
+    conn: sqlite3.Connection = Depends(db),
+) -> sqlite3.Row:
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="Please sign in to continue.")
+    user_id = read_token(authorization.split(" ", 1)[1].strip())
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Your session has expired. Please sign in again.")
+    row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    if not row:
+        raise HTTPException(status_code=401, detail="Account not found.")
+    return row
+
+
+def user_payload(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
+    membership = conn.execute(
+        "SELECT plan, status, started_at, expires_at FROM memberships WHERE user_id = ? ORDER BY id DESC LIMIT 1",
+        (row["id"],),
+    ).fetchone()
+    return {
+        "id": row["id"],
+        "display_name": row["display_name"],
+        "email": row["email"],
+        "preferred_language": row["preferred_language"],
+        "plan": row["plan"],
+        "plan_status": row["plan_status"],
+        "created_at": row["created_at"],
+        "membership": dict(membership) if membership else None,
+    }
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _email_ok(email: str) -> bool:
+    return "@" in email and "." in email.split("@")[-1] and len(email) <= 254
+
+
+# --------------------------------------------------------------------------
+# Models
+# --------------------------------------------------------------------------
+class RegisterBody(BaseModel):
+    display_name: str = Field(min_length=1, max_length=80)
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=6, max_length=128)
+
+
+class LoginBody(BaseModel):
+    email: str
+    password: str
+
+
+class JournalBody(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+    content: str = Field(min_length=1, max_length=8000)
+    mood: Optional[str] = None
+
+
+class MoodBody(BaseModel):
+    mood_value: int = Field(ge=1, le=5)
+    optional_note: Optional[str] = Field(default=None, max_length=500)
+
+
+class HealthCheckBody(BaseModel):
+    sleep: int = Field(ge=1, le=5)
+    energy: int = Field(ge=1, le=5)
+    stress: int = Field(ge=1, le=5)
+    cycle: int = Field(ge=1, le=5)
+    support: int = Field(ge=1, le=5)
+
+
+class CareerBody(BaseModel):
+    education: str = ""
+    previous_experience: str = ""
+    skills: list[str] = Field(default_factory=list)
+    career_interests: list[str] = Field(default_factory=list)
+    preferred_work_type: str = ""
+    career_break: bool = False
+    break_reason: Optional[str] = None
+
+
+class ChatBody(BaseModel):
+    message: str = Field(min_length=1, max_length=2000)
+    history: list[dict] = Field(default_factory=list)
+
+
+# --------------------------------------------------------------------------
+# Auth
+# --------------------------------------------------------------------------
+@app.get("/api/health")
+def health() -> dict:
+    return {"status": "ok", "service": "HER API"}
+
+
+@app.post("/api/auth/register")
+def register(body: RegisterBody, conn: sqlite3.Connection = Depends(db)) -> dict:
+    email = body.email.strip().lower()
+    name = body.display_name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Please tell us your name.")
+    if not _email_ok(email):
+        raise HTTPException(status_code=400, detail="Please enter a valid email address.")
+    existing = conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
+    if existing:
+        raise HTTPException(status_code=409, detail="An account with this email already exists.")
+
+    now = _now()
+    cursor = conn.execute(
+        "INSERT INTO users (display_name, email, password_hash, preferred_language, plan, plan_status, created_at) "
+        "VALUES (?, ?, ?, 'en', 'free', 'active', ?)",
+        (name, email, hash_password(body.password), now),
+    )
+    user_id = int(cursor.lastrowid)
+    conn.execute(
+        "INSERT INTO memberships (user_id, plan, status, started_at, expires_at) VALUES (?, 'free', 'active', ?, NULL)",
+        (user_id, now),
+    )
+    row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    return {"token": make_token(user_id), "user": user_payload(conn, row)}
+
+
+@app.post("/api/auth/login")
+def login(body: LoginBody, conn: sqlite3.Connection = Depends(db)) -> dict:
+    email = body.email.strip().lower()
+    row = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+    if not row or not verify_password(body.password, row["password_hash"]):
+        raise HTTPException(status_code=401, detail="Email or password is incorrect.")
+    return {"token": make_token(row["id"]), "user": user_payload(conn, row)}
+
+
+@app.get("/api/me")
+def me(user: sqlite3.Row = Depends(current_user), conn: sqlite3.Connection = Depends(db)) -> dict:
+    return user_payload(conn, user)
+
+
+@app.patch("/api/me")
+def update_me(
+    body: dict,
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(db),
+) -> dict:
+    language = body.get("preferred_language")
+    if language not in {"en", "my"}:
+        raise HTTPException(status_code=400, detail="Unsupported language.")
+    conn.execute("UPDATE users SET preferred_language = ? WHERE id = ?", (language, user["id"]))
+    row = conn.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
+    return user_payload(conn, row)
+
+
+# --------------------------------------------------------------------------
+# HER WORLD — curated news
+# --------------------------------------------------------------------------
+@app.get("/api/news")
+def news(category: Optional[str] = None, conn: sqlite3.Connection = Depends(db)) -> list[dict]:
+    if category and category.lower() != "all":
+        rows = conn.execute(
+            "SELECT * FROM news_articles WHERE lower(category) = lower(?) ORDER BY featured DESC, published_at DESC",
+            (category,),
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            "SELECT * FROM news_articles ORDER BY featured DESC, published_at DESC"
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+# --------------------------------------------------------------------------
+# HER SPACE — journal, moods
+# --------------------------------------------------------------------------
+@app.get("/api/journal")
+def list_journal(
+    user: sqlite3.Row = Depends(current_user), conn: sqlite3.Connection = Depends(db)
+) -> list[dict]:
+    rows = conn.execute(
+        "SELECT * FROM journal_entries WHERE user_id = ? ORDER BY created_at DESC", (user["id"],)
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+@app.post("/api/journal")
+def create_journal(
+    body: JournalBody,
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(db),
+) -> dict:
+    now = _now()
+    cursor = conn.execute(
+        "INSERT INTO journal_entries (user_id, title, content, mood, created_at, updated_at) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        (user["id"], body.title.strip(), body.content.strip(), body.mood, now, now),
+    )
+    row = conn.execute("SELECT * FROM journal_entries WHERE id = ?", (cursor.lastrowid,)).fetchone()
+    return dict(row)
+
+
+@app.delete("/api/journal/{entry_id}")
+def delete_journal(
+    entry_id: int,
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(db),
+) -> dict:
+    cursor = conn.execute(
+        "DELETE FROM journal_entries WHERE id = ? AND user_id = ?", (entry_id, user["id"])
+    )
+    if cursor.rowcount == 0:
+        raise HTTPException(status_code=404, detail="Entry not found.")
+    return {"deleted": True}
+
+
+@app.get("/api/moods")
+def list_moods(
+    limit: int = 60,
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(db),
+) -> list[dict]:
+    rows = conn.execute(
+        "SELECT * FROM mood_checkins WHERE user_id = ? ORDER BY created_at DESC LIMIT ?",
+        (user["id"], max(1, min(limit, 180))),
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+@app.post("/api/moods")
+def create_mood(
+    body: MoodBody,
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(db),
+) -> dict:
+    cursor = conn.execute(
+        "INSERT INTO mood_checkins (user_id, mood_value, optional_note, created_at) VALUES (?, ?, ?, ?)",
+        (user["id"], body.mood_value, body.optional_note, _now()),
+    )
+    row = conn.execute("SELECT * FROM mood_checkins WHERE id = ?", (cursor.lastrowid,)).fetchone()
+    return dict(row)
+
+
+@app.delete("/api/moods/{checkin_id}")
+def delete_mood(
+    checkin_id: int,
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(db),
+) -> dict:
+    cursor = conn.execute(
+        "DELETE FROM mood_checkins WHERE id = ? AND user_id = ?", (checkin_id, user["id"])
+    )
+    if cursor.rowcount == 0:
+        raise HTTPException(status_code=404, detail="Check-in not found.")
+    return {"deleted": True}
+
+
+# --------------------------------------------------------------------------
+# HER HEALTH — articles and wellness check-ins
+# --------------------------------------------------------------------------
+@app.get("/api/health/articles")
+def health_articles(conn: sqlite3.Connection = Depends(db)) -> list[dict]:
+    rows = conn.execute("SELECT * FROM health_articles ORDER BY last_reviewed_at DESC").fetchall()
+    articles = []
+    for row in rows:
+        item = dict(row)
+        item["content"] = json.loads(item["content"])
+        articles.append(item)
+    return articles
+
+
+@app.get("/api/health/checkins")
+def list_health_checkins(
+    user: sqlite3.Row = Depends(current_user), conn: sqlite3.Connection = Depends(db)
+) -> list[dict]:
+    rows = conn.execute(
+        "SELECT * FROM health_checkins WHERE user_id = ? ORDER BY created_at DESC LIMIT 30",
+        (user["id"],),
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+@app.post("/api/health/checkins")
+def create_health_checkin(
+    body: HealthCheckBody,
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(db),
+) -> dict:
+    score = round(
+        ((body.sleep - 1) + (body.energy - 1) + (5 - body.stress) + (body.cycle - 1) + (body.support - 1))
+        / 20
+        * 100
+    )
+    if score >= 85:
+        band = "Well supported"
+    elif score >= 65:
+        band = "Steady"
+    elif score >= 40:
+        band = "Finding balance"
+    else:
+        band = "Running low"
+
+    suggestions = []
+    if body.sleep <= 2:
+        suggestions.append("Protect one small window for rest tonight — even 20 quiet minutes counts.")
+    if body.energy <= 2:
+        suggestions.append("Ask for one practical lift this week, and let something be good enough.")
+    if body.stress >= 4:
+        suggestions.append("Try a two-minute breathing pause before your next task. Name what is within your control.")
+    if body.cycle <= 2:
+        suggestions.append("Note how your cycle is affecting you. Persistent pain or very heavy bleeding is worth checking with a health professional.")
+    if body.support <= 2:
+        suggestions.append("Reach out to one person you trust. You do not have to carry everything alone.")
+    if not suggestions:
+        suggestions.append("Keep doing what is working. A short check-in like this helps you notice changes early.")
+    suggestions.append("This is a self-reflection tool, not a medical assessment or diagnosis.")
+
+    cursor = conn.execute(
+        "INSERT INTO health_checkins (user_id, sleep, energy, stress, cycle, support, score, created_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (user["id"], body.sleep, body.energy, body.stress, body.cycle, body.support, score, _now()),
+    )
+    row = conn.execute("SELECT * FROM health_checkins WHERE id = ?", (cursor.lastrowid,)).fetchone()
+    return {**dict(row), "band": band, "suggestions": suggestions}
+
+
+# --------------------------------------------------------------------------
+# HER CAREER — assessment, profile, roadmap
+# --------------------------------------------------------------------------
+def _profile_payload(row: sqlite3.Row) -> dict:
+    return {
+        "education": row["education"],
+        "previous_experience": row["previous_experience"],
+        "skills": json.loads(row["skills"] or "[]"),
+        "career_interests": json.loads(row["career_interests"] or "[]"),
+        "preferred_work_type": row["preferred_work_type"],
+        "career_break": bool(row["career_break"]),
+        "break_reason": row["break_reason"],
+        "updated_at": row["updated_at"],
+    }
+
+
+@app.get("/api/career/profile")
+def get_career_profile(
+    user: sqlite3.Row = Depends(current_user), conn: sqlite3.Connection = Depends(db)
+) -> dict:
+    row = conn.execute("SELECT * FROM career_profiles WHERE user_id = ?", (user["id"],)).fetchone()
+    if not row:
+        return {"profile": None, "result": None}
+    profile = _profile_payload(row)
+    result = career.evaluate(
+        profile["career_interests"],
+        profile["skills"],
+        profile["preferred_work_type"],
+        profile["career_break"],
+    )
+    return {"profile": profile, "result": result}
+
+
+@app.post("/api/career/assessment")
+def career_assessment(
+    body: CareerBody,
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(db),
+) -> dict:
+    now = _now()
+    conn.execute(
+        """
+        INSERT INTO career_profiles
+            (user_id, education, previous_experience, skills, career_interests, preferred_work_type, career_break, break_reason, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET
+            education = excluded.education,
+            previous_experience = excluded.previous_experience,
+            skills = excluded.skills,
+            career_interests = excluded.career_interests,
+            preferred_work_type = excluded.preferred_work_type,
+            career_break = excluded.career_break,
+            break_reason = excluded.break_reason,
+            updated_at = excluded.updated_at
+        """,
+        (
+            user["id"],
+            body.education,
+            body.previous_experience,
+            json.dumps(body.skills),
+            json.dumps(body.career_interests),
+            body.preferred_work_type,
+            1 if body.career_break else 0,
+            body.break_reason,
+            now,
+            now,
+        ),
+    )
+    result = career.evaluate(
+        body.career_interests, body.skills, body.preferred_work_type, body.career_break
+    )
+    row = conn.execute("SELECT * FROM career_profiles WHERE user_id = ?", (user["id"],)).fetchone()
+    return {"profile": _profile_payload(row), "result": result}
+
+
+# --------------------------------------------------------------------------
+# HER COMMUNITY — events and registration
+# --------------------------------------------------------------------------
+@app.get("/api/community/events")
+def events(
+    user: sqlite3.Row = Depends(current_user), conn: sqlite3.Connection = Depends(db)
+) -> list[dict]:
+    rows = conn.execute("SELECT * FROM community_events ORDER BY event_date ASC").fetchall()
+    registrations = {
+        row["event_id"]
+        for row in conn.execute(
+            "SELECT event_id FROM event_registrations WHERE user_id = ? AND registration_status = 'registered'",
+            (user["id"],),
+        ).fetchall()
+    }
+    return [{**dict(row), "registered": row["id"] in registrations} for row in rows]
+
+
+@app.post("/api/community/events/{event_id}/register")
+def register_event(
+    event_id: int,
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(db),
+) -> dict:
+    event = conn.execute("SELECT * FROM community_events WHERE id = ?", (event_id,)).fetchone()
+    if not event:
+        raise HTTPException(status_code=404, detail="Event not found.")
+    if event["registration_status"] != "open":
+        raise HTTPException(status_code=400, detail="Registration is not open for this event.")
+    conn.execute(
+        "INSERT OR IGNORE INTO event_registrations (event_id, user_id, registration_status, created_at) "
+        "VALUES (?, ?, 'registered', ?)",
+        (event_id, user["id"], _now()),
+    )
+    return {"registered": True, "event_id": event_id}
+
+
+@app.delete("/api/community/events/{event_id}/register")
+def cancel_event(
+    event_id: int,
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(db),
+) -> dict:
+    conn.execute(
+        "DELETE FROM event_registrations WHERE event_id = ? AND user_id = ?", (event_id, user["id"])
+    )
+    return {"registered": False, "event_id": event_id}
+
+
+# --------------------------------------------------------------------------
+# AI companion — supportive reflection only, with safety boundaries
+# --------------------------------------------------------------------------
+CRISIS_TERMS = [
+    "suicide",
+    "suicidal",
+    "kill myself",
+    "killing myself",
+    "kill me",
+    "end my life",
+    "ending my life",
+    "end it all",
+    "take my life",
+    "want to die",
+    "wish i was dead",
+    "wish i were dead",
+    "better off dead",
+    "better off without me",
+    "no reason to live",
+    "don't want to live",
+    "dont want to live",
+    "do not want to live",
+    "not want to live",
+    "don't want to be here",
+    "do not want to be here",
+    "self harm",
+    "self-harm",
+    "hurt myself",
+    "cut myself",
+    "harm myself",
+]
+
+ABUSE_TERMS = [
+    "hits me",
+    "hit me",
+    "beats me",
+    "beat me",
+    "hurts me",
+    "abuses me",
+    "abusive",
+    "rape",
+    "raped",
+    "threatens me",
+    "harasses me",
+    "blackmails me",
+]
+
+CRISIS_REPLY = (
+    "I'm really glad you told me. I'm an AI companion, not a crisis service, and I can't keep you safe on my own. "
+    "If you are in immediate danger, please contact your local emergency services or go to the nearest hospital. "
+    "If you can, reach out to someone you trust and tell them what you are going through. "
+    "Befrienders Worldwide lists local support centres: https://www.befrienders.org. "
+    "You deserve support from a real person right now."
+)
+
+ABUSE_REPLY = (
+    "What you are describing sounds serious, and it is not your fault. I'm an AI companion, so I can't assess your safety. "
+    "If you are in immediate danger, contact local emergency services. Consider telling someone you trust and reaching out to a "
+    "local women's support organisation. You deserve to be safe, and you do not have to face this alone."
+)
+
+
+def _normalise(text: str) -> str:
+    """Lowercase, straighten curly quotes and collapse whitespace for safety matching."""
+    cleaned = text.lower().replace("\u2019", "'").replace("\u2018", "'").replace("\u02bc", "'")
+    return " ".join(cleaned.split())
+
+
+def companion_reply(message: str) -> dict:
+    lower = _normalise(message)
+    if any(term in lower for term in CRISIS_TERMS):
+        return {"reply": CRISIS_REPLY, "crisis": True}
+    if any(term in lower for term in ABUSE_TERMS):
+        return {"reply": ABUSE_REPLY, "crisis": True}
+
+    if any(word in lower for word in ["tired", "exhausted", "no energy", "burnout", "drained"]):
+        reply = (
+            "It sounds like you have been carrying a lot, and tiredness can be its own kind of message. "
+            "You do not have to earn rest. What is one small thing you could put down, even just for tonight?"
+        )
+    elif any(word in lower for word in ["sad", "cry", "lonely", "alone", "empty", "low"]):
+        reply = (
+            "I hear you. Feeling low or lonely can make everything feel heavier, and it makes sense that you would want somewhere to put it. "
+            "If you could say one sentence to someone who truly understood, what would you want them to know?"
+        )
+    elif any(word in lower for word in ["anxious", "anxiety", "panic", "worried", "worry", "scared", "overwhelmed"]):
+        reply = (
+            "That sounds like a lot to hold at once. Let's slow this moment down: breathe out a little longer than you breathe in, and notice one thing you can see and one thing you can feel. "
+            "What is the worry that feels loudest right now?"
+        )
+    elif any(word in lower for word in ["angry", "frustrated", "unfair", "resent", "furious"]):
+        reply = (
+            "Your anger sounds like it is pointing at something that matters to you. You are allowed to feel it. "
+            "If it could speak for a moment, what would it say needs to change?"
+        )
+    elif any(word in lower for word in ["work", "job", "career", "interview", "cv", "resume"]):
+        reply = (
+            "Work pressure can take up a lot of room. It might help to separate what is urgent from what is simply loud. "
+            "What would make the next seven days feel a little more manageable?"
+        )
+    elif any(word in lower for word in ["thank", "better", "helped", "calm"]):
+        reply = (
+            "I'm glad there is a little more space for you. You did that — I'm just here to help you notice it. "
+            "What would you like to carry with you from this moment?"
+        )
+    elif any(word in lower for word in ["hi", "hello", "hey", "good morning", "good evening"]):
+        reply = (
+            "Hello. I'm HER, a supportive companion — not a therapist or a crisis service. "
+            "There is no right way to use this space. How are you arriving today?"
+        )
+    else:
+        reply = (
+            "Thank you for trusting me with that. It sounds like something worth giving a little room to. "
+            "What part of it feels most present for you right now — the feeling, the situation, or what you wish could happen next?"
+        )
+    return {"reply": reply, "crisis": False}
+
+
+@app.post("/api/ai/chat")
+def ai_chat(body: ChatBody, user: sqlite3.Row = Depends(current_user)) -> dict:
+    # The companion is stateless: nothing from this exchange is written to the database.
+    return companion_reply(body.message.strip())
