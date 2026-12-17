@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
+import { useLang } from "../context/LanguageContext";
 import { cn } from "../lib/format";
 
 export function Modal({
@@ -20,6 +21,7 @@ export function Modal({
   wide?: boolean;
   footer?: ReactNode;
 }) {
+  const { t } = useLang();
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
@@ -59,7 +61,7 @@ export function Modal({
           </div>
           <button
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t("common.close")}
             className="rounded-full p-2 text-ink-soft transition hover:bg-ink/5 hover:text-ink"
           >
             <X size={18} />

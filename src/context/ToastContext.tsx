@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { AlertCircle, CheckCircle2, Info, X } from "lucide-react";
+import { useLang } from "./LanguageContext";
 import { cn } from "../lib/format";
 
 type Tone = "success" | "error" | "info";
@@ -30,6 +31,7 @@ const toneStyles: Record<Tone, { icon: typeof Info; className: string }> = {
 };
 
 export function ToastProvider({ children }: { children: ReactNode }) {
+  const { t } = useLang();
   const [toasts, setToasts] = useState<Toast[]>([]);
   const counter = useRef(0);
 
@@ -67,7 +69,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               <p className="flex-1 text-[13px] leading-relaxed text-ink">{item.message}</p>
               <button
                 onClick={() => dismiss(item.id)}
-                aria-label="Dismiss notification"
+                aria-label={t("common.dismiss")}
                 className="rounded-full p-1 text-ink-soft transition hover:bg-ink/5 hover:text-ink"
               >
                 <X size={13} />

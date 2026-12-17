@@ -28,18 +28,23 @@ import { MoodFace } from "../components/MoodFace";
 import { Modal } from "../components/Modal";
 import { EmptyState, PageHeader, Tag } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
-import { useLang } from "../context/LanguageContext";
+import { useLang, type TranslationKey } from "../context/LanguageContext";
 import { useToast } from "../context/ToastContext";
 import { api } from "../lib/api";
 import { cn, relativeDays } from "../lib/format";
 import {
   AI_SUGGESTIONS,
+  AI_SUGGESTIONS_MY,
   JOURNAL_MOODS,
   JOURNAL_PROMPTS,
+  JOURNAL_PROMPTS_MY,
   MOOD_UPDATED_EVENT,
   MOODS,
+  journalMoodInfo,
   moodByKey,
   moodByValue,
+  moodHint,
+  moodLabel,
 } from "../lib/moods";
 import type { JournalEntry, MoodCheckin } from "../types";
 
@@ -50,15 +55,15 @@ interface ChatMessage {
   crisis?: boolean;
 }
 
-const OPENING_MESSAGE: ChatMessage = {
+const makeOpeningMessage = (t: (key: TranslationKey) => string): ChatMessage => ({
   id: 1,
   role: "assistant",
-  text: "Hello. I'm HER, a supportive companion — not a therapist, doctor or crisis service. This conversation stays in this session and is not saved. There is no right way to use this space. How are you arriving today?",
-};
+  text: t("emotions.chat.opening"),
+});
 
 export default function Emotions() {
   const { user } = useAuth();
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const { toast } = useToast();
 
   const [moods, setMoods] = useState<MoodCheckin[]>([]);
@@ -86,7 +91,7 @@ export default function Emotions() {
       setMoods(moodData);
       setJournal(journalData);
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : "Could not open your space.");
+      setLoadError(error instanceof Error ? error.message : t("emotions.loadError"));
     } finally {
       setLoading(false);
     }
@@ -101,7 +106,7 @@ export default function Emotions() {
   const saveMood = async (event: FormEvent) => {
     event.preventDefault();
     if (!selectedMood) {
-      toast("Choose the face that feels closest first.", "info");
+      toast(t("emotions.chooseMood"), "info");
       return;
     }
     setSavingMood(true);
@@ -114,10 +119,10 @@ export default function Emotions() {
       window.dispatchEvent(new CustomEvent(MOOD_UPDATED_EVENT, { detail: created }));
       setMoodSaved(true);
       setSelectedMood(null);
-      toast("Check-in saved. Thank you for being honest with yourself.");
+      toast(t("emotions.moodSaved"));
       window.setTimeout(() => setMoodSaved(false), 4000);
     } catch (error) {
-      toast(error instanceof Error ? error.message : "Could not save your check-in.", "error");
+      toast(error instanceof Error ? error.message : t("emotions.moodSaveError"), "error");
     } finally {
       setSavingMood(false);
     }
@@ -134,10 +139,10 @@ export default function Emotions() {
     try {
       await api(`/journal/${entryToDelete.id}`, { method: "DELETE" });
       setJournal((current) => current.filter((item) => item.id !== entryToDelete.id));
-      toast("Entry deleted. It's gone from your space.");
+      toast(t("emotions.entryDeleted"));
       setEntryToDelete(null);
     } catch (error) {
-      toast(error instanceof Error ? error.message : "Could not delete the entry.", "error");
+      toast(error instanceof Error ? error.message : t("emotions.entryDeleteError"), "error");
     } finally {
       setDeleting(false);
     }
@@ -146,16 +151,17 @@ export default function Emotions() {
   return (
     <>
       <PageHeader
-        eyebrow="HER SPACE"
+        eyebrow={t("page.emotions.eyebrow")}
         title={
           <>
-            Her space, <em className="font-light italic text-berry">always private.</em>
+            {t("page.emotions.title")}{" "}
+            <em className="font-light italic text-berry">{t("page.emotions.titleAccent")}</em>
           </>
         }
         subtitle={t("page.emotions.subtitle")}
         actions={
           <span className="flex items-center gap-2 rounded-full border border-sage/20 bg-sage-soft/70 px-3.5 py-2 text-[11px] font-semibold text-sage">
-            <Lock size={13} /> Only you can see this
+            <Lock size={13} /> {t("emotions.onlyYou")}
           </span>
         }
       />
@@ -166,19 +172,18 @@ export default function Emotions() {
         <div className="pointer-events-none absolute -bottom-24 left-1/3 h-44 w-44 rounded-full bg-sage-soft/60 blur-3xl" />
         <form onSubmit={saveMood} className="relative p-5 sm:p-7">
           <div className="flex items-center gap-2">
-            <p className="eyebrow">Daily check-in</p>
+            <p className="eyebrow">{t("emotions.checkin.eyebrow")}</p>
             {todayMood && (
               <Tag tone="sage">
-                <Check size={11} /> Checked in today
+                <Check size={11} /> {t("emotions.checkedInToday")}
               </Tag>
             )}
           </div>
           <h2 className="mt-2 font-display text-[26px] leading-tight text-ink sm:text-[30px]">
-            How are you arriving today?
+            {t("emotions.checkin.title")}
           </h2>
           <p className="mt-1.5 max-w-md text-[12.5px] leading-relaxed text-ink-soft">
-            No performance needed. Pick what is closest — there is no wrong answer, and you can
-            check in again later.
+            {t("emotions.checkin.desc")}
           </p>
 
           <div className="mt-5 grid grid-cols-5 gap-1.5 sm:gap-2">
@@ -212,10 +217,10 @@ export default function Emotions() {
                       active ? "text-ink" : "text-ink-soft",
                     )}
                   >
-                    {mood.label}
+                    {moodLabel(mood, lang)}
                   </span>
                   <span className="hidden text-[9px] leading-tight text-ink-soft/60 sm:block">
-                    {mood.hint}
+                    {moodHint(mood, lang)}
                   </span>
                 </button>
               );
@@ -232,9 +237,9 @@ export default function Emotions() {
                   soft={moodByValue(todayMood.mood_value).soft}
                 />
                 <p className="text-[10.5px] leading-relaxed text-ink-soft">
-                  Earlier today:{" "}
+                  {t("emotions.earlierToday")}{" "}
                   <span className="font-semibold text-ink">
-                    {moodByValue(todayMood.mood_value).label.toLowerCase()}
+                    {moodLabel(moodByValue(todayMood.mood_value), lang).toLowerCase()}
                   </span>
                   {todayMood.optional_note ? ` — “${todayMood.optional_note}”` : "."}
                 </p>
@@ -247,10 +252,10 @@ export default function Emotions() {
                 <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" />
               ) : moodSaved ? (
                 <>
-                  <Check size={13} /> Saved
+                  <Check size={13} /> {t("emotions.saved")}
                 </>
               ) : (
-                "Save check-in"
+                t("emotions.saveCheckin")
               )}
             </button>
           </div>
@@ -259,10 +264,10 @@ export default function Emotions() {
 
       {loadError ? (
         <div className="card flex flex-col items-center gap-3 px-6 py-12 text-center">
-          <p className="font-display text-xl">We couldn't open your space.</p>
+          <p className="font-display text-xl">{t("emotions.loadErrorTitle")}</p>
           <p className="max-w-sm text-[12.5px] text-ink-soft">{loadError}</p>
           <button onClick={() => void load()} className="btn btn-primary btn-sm mt-1">
-            <RefreshCw size={13} /> Try again
+            <RefreshCw size={13} /> {t("common.tryAgain")}
           </button>
         </div>
       ) : (
@@ -294,15 +299,15 @@ export default function Emotions() {
       <Modal
         open={Boolean(entryToDelete)}
         onClose={() => setEntryToDelete(null)}
-        title="Let this entry go?"
-        subtitle="Deleting is permanent. Your other entries are not affected."
+        title={t("emotions.delete.title")}
+        subtitle={t("emotions.delete.body")}
         footer={
           <div className="flex justify-end gap-2">
             <button onClick={() => setEntryToDelete(null)} className="btn btn-ghost btn-sm">
-              Keep it
+              {t("emotions.keepIt")}
             </button>
             <button onClick={removeEntry} disabled={deleting} className="btn btn-primary btn-sm">
-              {deleting ? "Deleting…" : "Delete entry"}
+              {deleting ? t("emotions.deleting") : t("emotions.delete.confirm")}
             </button>
           </div>
         }
@@ -310,7 +315,7 @@ export default function Emotions() {
         <p className="text-[13px] leading-relaxed text-ink-soft">
           <span className="font-semibold text-ink">{entryToDelete?.title}</span>
           <br />
-          This reflection will be removed from your private journal.
+          {t("emotions.reflectionRemoved")}
         </p>
       </Modal>
     </>
@@ -350,6 +355,7 @@ function MoodJourney({
   setRange: (value: 7 | 30 | 14) => void;
   loading: boolean;
 }) {
+  const { t, lang } = useLang();
   const days = range;
   const series = useMemo(() => buildSeries(moods, days), [moods, days]);
   const windowMoods = useMemo(() => {
@@ -375,7 +381,7 @@ function MoodJourney({
 
   const insight = useMemo(() => {
     if (moods.length < 3) {
-      return "A few more check-ins will help gentle patterns appear. There is no target to reach.";
+      return t("emotions.insight.few");
     }
     const recentCut = Date.now() - 7 * 86400000;
     const previousCut = Date.now() - 14 * 86400000;
@@ -385,28 +391,28 @@ function MoodJourney({
       return time >= previousCut && time < recentCut;
     });
     if (!recent.length || !previous.length) {
-      return "Your mood is being noticed, one day at a time. Keep checking in without judging the number.";
+      return t("emotions.insight.noticed");
     }
     const recentAvg = recent.reduce((sum, mood) => sum + mood.mood_value, 0) / recent.length;
     const previousAvg = previous.reduce((sum, mood) => sum + mood.mood_value, 0) / previous.length;
-    if (recentAvg - previousAvg >= 0.4) return "Your mood has been a little steadier this week. Notice what is helping.";
-    if (previousAvg - recentAvg >= 0.4) return "This week has felt heavier than the last. That is information, not a failure — be gentle with yourself.";
-    return "Your mood has been fairly steady. Small shifts are normal, and worth noticing without judgement.";
-  }, [moods]);
+    if (recentAvg - previousAvg >= 0.4) return t("emotions.insight.steadier");
+    if (previousAvg - recentAvg >= 0.4) return t("emotions.insight.heavier");
+    return t("emotions.insight.steady");
+  }, [moods, t]);
 
   return (
     <section className="card overflow-hidden">
       <div className="flex flex-wrap items-start justify-between gap-3 p-5 pb-2 sm:p-6 sm:pb-2">
         <div>
-          <p className="eyebrow">Mood journey</p>
-          <h2 className="mt-1.5 font-display text-[23px] leading-tight text-ink">Your mood, gently tracked</h2>
-          <p className="mt-1 text-[12px] text-ink-soft">No streaks to chase. Just a record of how you have been.</p>
+          <p className="eyebrow">{t("emotions.trend.eyebrow")}</p>
+          <h2 className="mt-1.5 font-display text-[23px] leading-tight text-ink">{t("emotions.trend.title")}</h2>
+          <p className="mt-1 text-[12px] text-ink-soft">{t("emotions.trend.desc")}</p>
         </div>
         <div className="flex rounded-full border border-ink/[0.08] bg-cream/60 p-0.5">
           {([
-            { value: 7, label: "7 days" },
-            { value: 14, label: "14 days" },
-            { value: 30, label: "30 days" },
+            { value: 7, label: t("emotions.range7") },
+            { value: 14, label: t("emotions.range14") },
+            { value: 30, label: t("emotions.range30") },
           ] as const).map((option) => (
             <button
               key={option.value}
@@ -424,7 +430,7 @@ function MoodJourney({
 
       <div className="grid grid-cols-3 gap-2 px-5 pt-3 sm:px-6">
         <div className="rounded-xl bg-cream/60 px-3 py-2.5">
-          <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-ink-soft/70">Average</p>
+          <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-ink-soft/70">{t("emotions.average")}</p>
           <div className="mt-1 flex items-center gap-1.5">
             {average > 0 ? (
               <>
@@ -435,7 +441,7 @@ function MoodJourney({
                   soft={moodByValue(Math.round(average)).soft}
                 />
                 <span className="text-[12px] font-semibold text-ink">
-                  {moodByValue(Math.round(average)).label}
+                  {moodLabel(moodByValue(Math.round(average)), lang)}
                 </span>
               </>
             ) : (
@@ -444,13 +450,13 @@ function MoodJourney({
           </div>
         </div>
         <div className="rounded-xl bg-cream/60 px-3 py-2.5">
-          <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-ink-soft/70">Check-ins</p>
+          <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-ink-soft/70">{t("emotions.checkins")}</p>
           <p className="mt-1 text-[15px] font-display text-ink">{windowMoods.length}</p>
         </div>
         <div className="rounded-xl bg-cream/60 px-3 py-2.5">
-          <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-ink-soft/70">Current streak</p>
+          <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-ink-soft/70">{t("emotions.streak")}</p>
           <p className="mt-1 text-[15px] font-display text-ink">
-            {streak} <span className="text-[10px] font-sans text-ink-soft">day{streak === 1 ? "" : "s"}</span>
+            {streak} <span className="text-[10px] font-sans text-ink-soft">{t("emotions.day")}</span>
           </p>
         </div>
       </div>
@@ -461,7 +467,7 @@ function MoodJourney({
         ) : windowMoods.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-1.5 px-6 text-center">
             <Wind size={20} className="text-ink-soft/40" />
-            <p className="text-[12px] text-ink-soft">Your first check-in will start this gentle picture.</p>
+            <p className="text-[12px] text-ink-soft">{t("emotions.firstCheckin")}</p>
           </div>
         ) : (
           <ResponsiveContainer width="100%" height="100%">
@@ -484,7 +490,8 @@ function MoodJourney({
               <YAxis
                 domain={[1, 5]}
                 ticks={[1, 3, 5]}
-                tickFormatter={(value: number) => (value === 1 ? "Low" : value === 3 ? "Okay" : "Bright")}
+                tickFormatter={(value: number) =>
+                  value === 1 ? t("emotions.low") : value === 3 ? t("emotions.okay") : t("emotions.bright")}
                 tick={{ fontSize: 9, fill: "#8a7582" }}
                 axisLine={false}
                 tickLine={false}
@@ -502,7 +509,7 @@ function MoodJourney({
                 labelStyle={{ color: "#26161f", fontWeight: 600, marginBottom: 2 }}
                 formatter={(value) => {
                   const numeric = Number(value);
-                  return [moodByValue(Math.round(numeric)).label, "Mood"];
+                  return [moodLabel(moodByValue(Math.round(numeric)), lang), t("emotions.mood")];
                 }}
               />
               <Area
@@ -545,6 +552,7 @@ function JournalSection({
   onAdded: (entry: JournalEntry) => void;
   onDelete: (entry: JournalEntry) => void;
 }) {
+  const { t, lang } = useLang();
   const { toast } = useToast();
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
@@ -556,7 +564,7 @@ function JournalSection({
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!content.trim()) {
-      toast("Write a few words first — even one sentence is enough.", "info");
+      toast(t("emotions.journal.writeFirst"), "info");
       return;
     }
     const words = content.trim().split(/\s+/);
@@ -578,9 +586,9 @@ function JournalSection({
       setContent("");
       setMood(null);
       setPrompt(null);
-      toast("Kept safely in your private journal.");
+      toast(t("emotions.journal.savedNote"));
     } catch (error) {
-      toast(error instanceof Error ? error.message : "Could not save your entry.", "error");
+      toast(error instanceof Error ? error.message : t("emotions.entryDeleteError"), "error");
     } finally {
       setSaving(false);
     }
@@ -592,14 +600,14 @@ function JournalSection({
     <section className="card overflow-hidden">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-ink/[0.06] p-5 sm:p-6">
         <div>
-          <p className="eyebrow">Private journal</p>
-          <h2 className="mt-1.5 font-display text-[23px] leading-tight text-ink">Write it out</h2>
+          <p className="eyebrow">{t("emotions.journal.private")}</p>
+          <h2 className="mt-1.5 font-display text-[23px] leading-tight text-ink">{t("emotions.journal.write")}</h2>
           <p className="mt-1 text-[12px] text-ink-soft">
-            No audience. No editing for anyone else. Just you.
+            {t("emotions.noAudience")}
           </p>
         </div>
         <Tag tone="sage">
-          <Lock size={11} /> Encrypted at rest in production
+          <Lock size={11} /> {t("emotions.encrypted")}
         </Tag>
       </div>
 
@@ -608,10 +616,10 @@ function JournalSection({
           <BookOpen size={14} className="mt-1 shrink-0 text-berry" />
           <div className="min-w-0">
             <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-ink-soft/70">
-              Need a starting point?
+              {t("emotions.needStart")}
             </p>
             <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {JOURNAL_PROMPTS.slice(0, 3).map((item) => (
+              {(lang === "my" ? JOURNAL_PROMPTS_MY.slice(0, 3) : JOURNAL_PROMPTS.slice(0, 3)).map((item) => (
                 <button
                   key={item}
                   type="button"
@@ -640,8 +648,8 @@ function JournalSection({
           value={title}
           onChange={(event) => setTitle(event.target.value)}
           maxLength={120}
-          placeholder="Give this moment a name (optional)"
-          aria-label="Journal entry title"
+          placeholder={t("emotions.journal.titlePlaceholder")}
+          aria-label={t("emotions.entryTitleAria")}
           className="mt-4 w-full border-0 bg-transparent px-0 font-display text-[22px] text-ink placeholder:text-ink-soft/40 focus:outline-none focus:ring-0"
         />
         <textarea
@@ -649,16 +657,15 @@ function JournalSection({
           onChange={(event) => setContent(event.target.value)}
           rows={5}
           maxLength={8000}
-          placeholder="Start anywhere. Nobody is marking this…"
-          aria-label="Journal entry"
+          placeholder={t("emotions.journal.bodyPlaceholder")}
+          aria-label={t("emotions.entryAria")}
           className="mt-2 w-full resize-y rounded-2xl border border-ink/[0.07] bg-cream/40 px-4 py-3 text-[13px] leading-[1.8] text-ink placeholder:text-ink-soft/50 focus:border-berry/40 focus:bg-paper focus:outline-none focus:ring-4 focus:ring-berry/10"
         />
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-0.5 text-[10px] font-semibold text-ink-soft/70">Today felt</span>
+            <span className="mr-0.5 text-[10px] font-semibold text-ink-soft/70">{t("emotions.todayFelt")}</span>
             {JOURNAL_MOODS.map((item) => {
-              const option = moodByKey(item);
               const active = mood === item;
               return (
                 <button
@@ -673,7 +680,7 @@ function JournalSection({
                       : "border-ink/10 text-ink-soft hover:border-ink/20 hover:text-ink",
                   )}
                 >
-                  {option?.label ?? item}
+                  {journalMoodInfo(item, lang)?.label ?? item}
                 </button>
               );
             })}
@@ -685,7 +692,7 @@ function JournalSection({
                 <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" />
               ) : (
                 <>
-                  <Lock size={12} /> Keep this privately
+                  <Lock size={12} /> {t("emotions.keepPrivate")}
                 </>
               )}
             </button>
@@ -696,14 +703,14 @@ function JournalSection({
       <div className="border-t border-ink/[0.06] bg-cream/30 px-5 py-4 sm:px-6">
         <div className="flex items-center justify-between">
           <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-ink-soft/70">
-            Your entries · {entries.length}
+            {t("emotions.entries")} · {entries.length}
           </p>
           {entries.length > 4 && (
             <button
               onClick={onToggleShowAll}
               className="flex items-center gap-1 text-[10.5px] font-semibold text-berry transition hover:text-berry-dark"
             >
-              {showAll ? "Show fewer" : `Show all ${entries.length}`}
+              {showAll ? t("common.showLess") : `${t("common.showAll")} ${entries.length}`}
               <ChevronDown size={12} className={cn("transition", showAll && "rotate-180")} />
             </button>
           )}
@@ -717,8 +724,8 @@ function JournalSection({
           ) : entries.length === 0 ? (
             <EmptyState
               icon={<BookOpen size={18} />}
-              title="Your journal is waiting"
-              description="A sentence is enough. This space is yours, and it will keep what you leave here."
+              title={t("emotions.journal.emptyTitle")}
+              description={t("emotions.journal.emptyDesc")}
             />
           ) : (
             visible.map((entry) => {
@@ -738,7 +745,7 @@ function JournalSection({
                             className="chip capitalize"
                             style={{ backgroundColor: entryMood.soft, color: entryMood.deep }}
                           >
-                            {entryMood.label}
+                            {journalMoodInfo(entry.mood, lang)?.label ?? entryMood.label}
                           </span>
                         )}
                       </div>
@@ -747,14 +754,14 @@ function JournalSection({
                     <div className="flex shrink-0 items-center gap-1">
                       <button
                         onClick={() => setExpanded(isOpen ? null : entry.id)}
-                        aria-label={isOpen ? "Collapse entry" : "Expand entry"}
+                        aria-label={isOpen ? t("emotions.collapse") : t("emotions.expand")}
                         className="rounded-full p-1.5 text-ink-soft/50 transition hover:bg-ink/5 hover:text-ink"
                       >
                         <ChevronDown size={14} className={cn("transition", isOpen && "rotate-180")} />
                       </button>
                       <button
                         onClick={() => onDelete(entry)}
-                        aria-label={`Delete ${entry.title}`}
+                        aria-label={`${t("emotions.delete.confirm")} ${entry.title}`}
                         className="rounded-full p-1.5 text-ink-soft/40 opacity-0 transition hover:bg-blush hover:text-berry group-hover:opacity-100 focus:opacity-100"
                       >
                         <Trash2 size={13} />
@@ -782,8 +789,10 @@ function JournalSection({
 /* ------------------------------------------------------------------ */
 
 function Companion({ userName }: { userName: string }) {
+  const { t, lang } = useLang();
+  const langMy = lang === "my";
   const { toast } = useToast();
-  const [messages, setMessages] = useState<ChatMessage[]>([OPENING_MESSAGE]);
+  const [messages, setMessages] = useState<ChatMessage[]>([makeOpeningMessage(t)]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -819,10 +828,10 @@ function Companion({ userName }: { userName: string }) {
         {
           id: counter.current++,
           role: "assistant",
-          text: "I couldn't respond just now. Your words are still here, and you can try again in a moment.",
+          text: t("emotions.chat.error"),
         },
       ]);
-      toast(error instanceof Error ? error.message : "The companion is unavailable.", "error");
+      toast(error instanceof Error ? error.message : t("emotions.chat.error"), "error");
     } finally {
       setSending(false);
     }
@@ -839,21 +848,21 @@ function Companion({ userName }: { userName: string }) {
             </span>
             <div>
               <div className="flex items-center gap-1.5">
-                <h2 className="font-display text-[19px] leading-none text-ink">HER companion</h2>
+                <h2 className="font-display text-[19px] leading-none text-ink">{t("emotions.chat.title")}</h2>
                 <span className="chip bg-plum/10 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-[0.1em] text-plum">
                   AI
                 </span>
               </div>
-              <p className="mt-1 text-[10.5px] text-ink-soft">Optional · here to help you reflect</p>
+              <p className="mt-1 text-[10.5px] text-ink-soft">{t("emotions.optionalHint")}</p>
             </div>
           </div>
           <button
             onClick={() => {
-              setMessages([OPENING_MESSAGE]);
-              toast("Conversation cleared. Nothing was saved.", "info");
+              setMessages([makeOpeningMessage(t)]);
+              toast(t("emotions.conversationCleared"), "info");
             }}
-            title="Clear conversation"
-            aria-label="Clear conversation"
+            title={t("emotions.clearConversation")}
+            aria-label={t("emotions.clearConversation")}
             className="rounded-full p-1.5 text-ink-soft/50 transition hover:bg-ink/5 hover:text-ink"
           >
             <RefreshCw size={13} />
@@ -863,8 +872,7 @@ function Companion({ userName }: { userName: string }) {
         <div className="mt-3 flex items-start gap-2 rounded-xl bg-gold-soft/50 px-3 py-2.5">
           <Info size={12} className="mt-0.5 shrink-0 text-[#8a6a2f]" />
           <p className="text-[10px] leading-relaxed text-[#6e5730]">
-            I am not a therapist, doctor or crisis service. This conversation isn't saved. You can
-            use every other part of HER without me.
+            {t("emotions.chat.notTherapistLong")}
           </p>
         </div>
       </div>
@@ -893,7 +901,7 @@ function Companion({ userName }: { userName: string }) {
                   rel="noopener noreferrer"
                   className="mt-2 inline-flex items-center gap-1 text-[10.5px] font-bold text-berry underline underline-offset-2"
                 >
-                  Find a local support centre <ArrowRight size={10} />
+                  {t("emotions.supportCentre")} <ArrowRight size={10} />
                 </a>
               )}
             </div>
@@ -916,13 +924,13 @@ function Companion({ userName }: { userName: string }) {
 
       {messages.length <= 1 && (
         <div className="flex flex-wrap gap-1.5 border-t border-ink/[0.05] bg-cream/30 px-4 pt-3">
-          {AI_SUGGESTIONS.map((suggestion) => (
+          {(langMy ? AI_SUGGESTIONS_MY : AI_SUGGESTIONS).map((suggestion) => (
             <button
-              key={suggestion}
-              onClick={() => void send(suggestion)}
+              key={suggestion.text}
+              onClick={() => void send(suggestion.text)}
               className="rounded-full border border-ink/10 bg-paper/80 px-2.5 py-1 text-[10px] text-ink-soft transition hover:border-berry/25 hover:text-berry"
             >
-              {suggestion}
+              {suggestion.text}
             </button>
           ))}
         </div>
@@ -938,55 +946,55 @@ function Companion({ userName }: { userName: string }) {
         <input
           value={input}
           onChange={(event) => setInput(event.target.value)}
-          placeholder={`Tell me how you're feeling, ${userName}…`}
-          aria-label="Message HER companion"
+          placeholder={t("emotions.chat.placeholderNamed", { name: userName })}
+          aria-label={t("emotions.messageAria")}
           maxLength={2000}
           className="input h-10 rounded-full py-0 text-[12px]"
         />
         <button
           type="submit"
           disabled={!input.trim() || sending}
-          aria-label="Send message"
+          aria-label={t("emotions.sendMessage")}
           className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-berry text-white transition hover:bg-berry-dark disabled:opacity-40"
         >
           <Send size={15} />
         </button>
       </form>
       <p className="flex items-center gap-1.5 px-4 pb-3 text-[9px] text-ink-soft/60">
-        <ShieldCheck size={10} /> If you are in immediate danger, contact local emergency services.
+        <ShieldCheck size={10} /> {t("emotions.emergency")}
       </p>
     </section>
   );
 }
 
 function SupportCard() {
+  const { t } = useLang();
   return (
     <section className="relative overflow-hidden rounded-[24px] bg-plum p-5 text-cream shadow-soft">
       <div className="pointer-events-none absolute -bottom-14 -right-10 h-40 w-40 rounded-full bg-berry/35 blur-2xl" />
       <div className="relative">
         <div className="flex items-center gap-2 text-rose/80">
           <HeartHandshake size={15} />
-          <p className="text-[9px] font-bold uppercase tracking-[0.2em]">You're not alone</p>
+          <p className="text-[9px] font-bold uppercase tracking-[0.2em]">{t("emotions.notAlone")}</p>
         </div>
         <h2 className="mt-2.5 font-display text-[21px] leading-tight text-cream">
-          If today feels too heavy
+          {t("emotions.supportIfHeavy")}
         </h2>
         <p className="mt-2 text-[11px] leading-relaxed text-cream/55">
-          HER is a companion, not a crisis service. Reaching for real human support is a strong
-          thing to do.
+          {t("emotions.supportBody")}
         </p>
         <div className="mt-4 space-y-2.5 text-[11px] text-cream/70">
           <p className="flex items-start gap-2">
             <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-rose" />
-            Tell someone you trust that today is hard.
+            {t("emotions.supportTip1")}
           </p>
           <p className="flex items-start gap-2">
             <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-rose" />
-            If you are in immediate danger, contact local emergency services or go to the nearest hospital.
+            {t("emotions.supportTip2")}
           </p>
           <p className="flex items-start gap-2">
             <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-rose" />
-            A doctor or mental health professional can help you make sense of what you're feeling.
+            {t("emotions.supportTip3")}
           </p>
         </div>
         <a
@@ -995,10 +1003,10 @@ function SupportCard() {
           rel="noopener noreferrer"
           className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-cream/95 px-3.5 py-2 text-[10.5px] font-bold text-plum transition hover:bg-white"
         >
-          Find a support centre <ArrowRight size={11} />
+          {t("emotions.supportCentre")} <ArrowRight size={11} />
         </a>
         <p className="mt-3 text-[9px] leading-relaxed text-cream/30">
-          Befrienders Worldwide is an external directory. HER does not operate a crisis line.
+          {t("emotions.befriendersNote")}
         </p>
       </div>
     </section>

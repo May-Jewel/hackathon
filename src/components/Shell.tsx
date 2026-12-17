@@ -16,7 +16,7 @@ import {
 import { useAuth } from "../context/AuthContext";
 import { useLang } from "../context/LanguageContext";
 import { useToast } from "../context/ToastContext";
-import { cn, initials, todayLabel } from "../lib/format";
+import { cn, formatNum, initials, todayLabel } from "../lib/format";
 import { Logo } from "./Logo";
 
 const NAV = [
@@ -72,7 +72,7 @@ function useClickOutside(onOutside: () => void) {
 function NavItems({ onNavigate }: { onNavigate?: () => void }) {
   const { t } = useLang();
   return (
-    <nav className="space-y-1" aria-label="Main navigation">
+    <nav className="space-y-1" aria-label={t("nav.aria.main")}>
       {NAV.map((item) => {
         const Icon = item.icon;
         return (
@@ -118,7 +118,7 @@ function NavItems({ onNavigate }: { onNavigate?: () => void }) {
 
 function Sidebar() {
   const { user, logout } = useAuth();
-  const { t } = useLang();
+  const { lang, t } = useLang();
   const { toast } = useToast();
 
   const trialDays = user?.membership?.expires_at
@@ -150,20 +150,18 @@ function Sidebar() {
               HER Plus
             </div>
             <p className="mt-2 font-display text-[17px] leading-tight text-cream">
-              {isPlus ? "More space to grow" : "A little more room for you"}
+              {isPlus ? t("shell.plus.headingActive") : t("shell.plus.headingFree")}
             </p>
             <p className="mt-1.5 text-[10.5px] leading-relaxed text-cream/45">
               {isPlus && trialDays !== null
-                ? `${trialDays} days left in your trial. Keep every reflection, roadmap and workshop together.`
-                : "Extended companion time, deeper roadmaps and guided learning — always optional."}
+                ? t("shell.plus.descActive", { days: formatNum(trialDays, lang) })
+                : t("shell.plus.descFree")}
             </p>
             <button
-              onClick={() =>
-                toast("HER Plus is a simulated membership in this prototype — no payment is taken.", "info")
-              }
+              onClick={() => toast(t("shell.plus.toast"), "info")}
               className="mt-3 w-full rounded-full bg-cream/95 py-2 text-[10.5px] font-bold text-plum transition hover:bg-white"
             >
-              Explore HER Plus
+              {t("shell.plus.cta")}
             </button>
           </div>
         </div>
@@ -223,7 +221,7 @@ function Topbar() {
           <p className="text-[9.5px] font-bold uppercase tracking-[0.22em] text-ink-soft/70">
             {current ? t(current.key) : "HER"}
           </p>
-          <p className="mt-0.5 text-[12.5px] text-ink-soft">{todayLabel()}</p>
+          <p className="mt-0.5 text-[12.5px] text-ink-soft">{todayLabel(lang)}</p>
         </div>
 
         <div className="ml-auto flex items-center gap-2">
@@ -235,8 +233,8 @@ function Topbar() {
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search news, articles, careers…"
-              aria-label="Search HER"
+              placeholder={t("shell.search.placeholder")}
+              aria-label={t("shell.search.aria")}
               className="h-9 w-[250px] rounded-full border border-ink/10 bg-paper/70 pl-9 pr-4 text-[12px] text-ink placeholder:text-ink-soft/50 transition focus:w-[290px] focus:border-berry/40 focus:bg-paper focus:outline-none focus:ring-4 focus:ring-berry/10"
             />
           </form>
@@ -253,7 +251,7 @@ function Topbar() {
           <div className="relative" ref={alertsRef}>
             <button
               onClick={() => setAlertsOpen((value) => !value)}
-              aria-label="Notifications"
+              aria-label={t("shell.alerts.aria")}
               className="relative grid h-9 w-9 place-items-center rounded-full border border-ink/10 bg-paper/70 text-ink-soft transition hover:border-ink/20 hover:text-ink"
             >
               <Bell size={15} />
@@ -262,8 +260,8 @@ function Topbar() {
             {alertsOpen && (
               <div className="absolute right-0 top-11 w-[300px] animate-scale-in overflow-hidden rounded-2xl border border-ink/10 bg-paper shadow-lift">
                 <div className="border-b border-ink/[0.06] px-4 py-3">
-                  <p className="eyebrow">Your HER</p>
-                  <p className="mt-0.5 text-[13px] font-semibold">A few gentle reminders</p>
+                  <p className="eyebrow">{t("shell.alerts.eyebrow")}</p>
+                  <p className="mt-0.5 text-[13px] font-semibold">{t("shell.alerts.title")}</p>
                 </div>
                 <div className="divide-y divide-ink/[0.05]">
                   <div className="flex gap-3 px-4 py-3">
@@ -273,11 +271,11 @@ function Topbar() {
                     <div>
                       <p className="text-[12px] font-semibold">
                         {trialDays !== null && trialDays > 0
-                          ? `${trialDays} days left in your HER Plus trial`
-                          : "Your HER Plus trial has ended"}
+                          ? t("shell.alerts.trialLeft", { days: formatNum(trialDays, lang) })
+                          : t("shell.alerts.trialEnded")}
                       </p>
                       <p className="mt-0.5 text-[11px] leading-relaxed text-ink-soft">
-                        Memberships are simulated in this prototype.
+                        {t("shell.alerts.trialNote")}
                       </p>
                     </div>
                   </div>
@@ -286,9 +284,9 @@ function Topbar() {
                       <HeartPulse size={13} />
                     </span>
                     <div>
-                      <p className="text-[12px] font-semibold">A new wellness check-in is waiting</p>
+                      <p className="text-[12px] font-semibold">{t("shell.alerts.wellnessTitle")}</p>
                       <p className="mt-0.5 text-[11px] leading-relaxed text-ink-soft">
-                        Two quiet minutes to notice how you are, not how you should be.
+                        {t("shell.alerts.wellnessDesc")}
                       </p>
                     </div>
                   </div>
@@ -301,7 +299,7 @@ function Topbar() {
             <button
               onClick={() => setMenuOpen((value) => !value)}
               className="flex items-center gap-1.5 rounded-full border border-ink/10 bg-paper/70 py-1 pl-1 pr-2 transition hover:border-ink/20"
-              aria-label={`Account menu: ${user ? initials(user.display_name) : "H"}`}
+              aria-label={t("shell.menu.aria", { name: user ? initials(user.display_name) : "H" })}
             >
               <span className="grid h-7 w-7 place-items-center rounded-full bg-gradient-to-br from-rose to-berry text-[10px] font-bold text-white">
                 {user ? initials(user.display_name) : "H"}
@@ -314,7 +312,7 @@ function Topbar() {
                   <p className="text-[13px] font-semibold text-ink">{user?.display_name}</p>
                   <p className="mt-0.5 truncate text-[11px] text-ink-soft">{user?.email}</p>
                   <span className="chip mt-2 bg-blush text-berry-dark">
-                    {user?.plan === "plus" ? "HER Plus · trial" : "Free member"}
+                    {user?.plan === "plus" ? t("shell.plan.plus") : t("shell.plan.free")}
                   </span>
                 </div>
                 <div className="px-2 py-2">
@@ -362,7 +360,7 @@ function MobileNav() {
   return (
     <nav
       className="fixed inset-x-0 bottom-0 z-40 border-t border-ink/[0.07] bg-cream/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden"
-      aria-label="Mobile navigation"
+      aria-label={t("nav.aria.mobile")}
     >
       <div className="grid grid-cols-5">
         {NAV.map((item) => {

@@ -1,6 +1,13 @@
 """Deterministic, explainable career matching for the HER CAREER MVP."""
 from __future__ import annotations
 
+from .translations_my import (
+    CAREERS_MY,
+    INTEREST_LABELS_MY,
+    SKILL_LABELS_MY,
+    WORK_TYPE_LABELS_MY,
+)
+
 INTEREST_LABELS = {
     "technology": "Technology",
     "health": "Health & care",
@@ -214,12 +221,22 @@ CAREERS = [
 ]
 
 
-def _label_interest(key: str) -> str:
+def _label_interest(key: str, lang: str = "en") -> str:
+    if lang == "my":
+        return INTEREST_LABELS_MY.get(key, INTEREST_LABELS.get(key, key))
     return INTEREST_LABELS.get(key, key)
 
 
-def _label_skill(key: str) -> str:
+def _label_skill(key: str, lang: str = "en") -> str:
+    if lang == "my":
+        return SKILL_LABELS_MY.get(key, SKILL_LABELS.get(key, key))
     return SKILL_LABELS.get(key, key)
+
+
+def _label_work_type(key: str, lang: str = "en") -> str:
+    if lang == "my":
+        return WORK_TYPE_LABELS_MY.get(key, WORK_TYPE_LABELS.get(key, key))
+    return WORK_TYPE_LABELS.get(key, key)
 
 
 def evaluate(
@@ -227,9 +244,12 @@ def evaluate(
     skills: list[str],
     work_type: str,
     career_break: bool = False,
+    lang: str = "en",
 ) -> dict:
+    is_my = lang == "my"
     scored = []
     for career in CAREERS:
+        my_career = CAREERS_MY.get(career["key"], {}) if is_my else {}
         matched_interests = [i for i in interests if i in career["interests"]]
         matched_skills = [s for s in skills if s in career["skills"]]
         score = 42
@@ -239,116 +259,234 @@ def evaluate(
             score += 5
         score = min(score, 96)
 
-        why_parts = []
-        if matched_interests:
-            why_parts.append(
-                "your interest in " + ", ".join(_label_interest(i).lower() for i in matched_interests)
+        if is_my:
+            why_parts = []
+            if matched_interests:
+                why_parts.append(
+                    "သင့်ရဲ့ " + "၊ ".join(_label_interest(i, "my") for i in matched_interests) + " အပေါ် စိတ်ဝင်စားမှု"
+                )
+            if matched_skills:
+                why_parts.append(
+                    "သင့်ရဲ့ " + "၊ ".join(_label_skill(s, "my") for s in matched_skills[:2]) + " အားသာချက်များ"
+                )
+            why = (
+                "ဤလမ်းကြောင်းသည် " + " နှင့် ".join(why_parts) + " တို့နှင့် ချိတ်ဆက်နေပါသည်။"
+                if why_parts
+                else "သင့်နှင့် ကိုက်ညီမည့်အရာကို ရှာဖွေနေစဉ် စူးစမ်းလေ့လာသင့်သော ကျယ်ပြန့်သည့် လမ်းကြောင်းတစ်ခု ဖြစ်ပါသည်။"
             )
-        if matched_skills:
-            why_parts.append(
-                "your " + ", ".join(_label_skill(s).lower() for s in matched_skills[:2]) + " strengths"
+            title = my_career.get("title", career["title"])
+            tagline = my_career.get("tagline", career["tagline"])
+            core_skill_names = my_career.get("core_skills", [c["name"] for c in career["core_skills"]])
+            growth = my_career.get("growth", career["growth"])
+            res_titles = my_career.get("resources", [])
+            resources = [
+                {"title": res_titles[idx] if idx < len(res_titles) else r["title"], "url": r["url"]}
+                for idx, r in enumerate(career["resources"])
+            ]
+            note_val = my_career.get("note", career.get("note"))
+        else:
+            why_parts = []
+            if matched_interests:
+                why_parts.append(
+                    "your interest in " + ", ".join(_label_interest(i).lower() for i in matched_interests)
+                )
+            if matched_skills:
+                why_parts.append(
+                    "your " + ", ".join(_label_skill(s).lower() for s in matched_skills[:2]) + " strengths"
+                )
+            why = (
+                "This path connects with " + " and ".join(why_parts) + "."
+                if why_parts
+                else "A broad path worth exploring while you narrow down what fits."
             )
-        why = (
-            "This path connects with " + " and ".join(why_parts) + "."
-            if why_parts
-            else "A broad path worth exploring while you narrow down what fits."
-        )
+            title = career["title"]
+            tagline = career["tagline"]
+            core_skill_names = [c["name"] for c in career["core_skills"]]
+            growth = career["growth"]
+            resources = career["resources"]
+            note_val = career.get("note")
 
         scored.append(
             {
                 "key": career["key"],
-                "title": career["title"],
-                "tagline": career["tagline"],
+                "title": title,
+                "tagline": tagline,
                 "fit": score,
                 "why": why,
-                "skills": [c["name"] for c in career["core_skills"]],
-                "growth": career["growth"],
-                "resources": career["resources"],
-                "note": career.get("note"),
-                "work_types": [WORK_TYPE_LABELS[w] for w in career["work_types"]],
+                "skills": core_skill_names,
+                "growth": growth,
+                "resources": resources,
+                "note": note_val,
+                "work_types": [_label_work_type(w, lang) for w in career["work_types"]],
             }
         )
 
     scored.sort(key=lambda item: item["fit"], reverse=True)
     top = scored[:3]
-    primary = next(c for c in CAREERS if c["key"] == top[0]["key"])
+    primary_raw = next(c for c in CAREERS if c["key"] == top[0]["key"])
+    primary_top = top[0]
 
-    roadmap = [
-        {
-            "phase": "01",
-            "title": "Take stock",
-            "timeframe": "Weeks 1–2",
-            "description": "Name what you already carry. Experience from paid work, caregiving and community life all counts.",
-            "tasks": [
-                "List five things you have done that you are proud of — at work, at home or in your community.",
-                "Write down the skills each one required, in plain language.",
-                f"Choose one direction to explore first: {primary['title'].lower()}.",
-            ],
-        },
-        {
-            "phase": "02",
-            "title": "Close one gap",
-            "timeframe": "Weeks 3–4",
-            "description": "You do not need to learn everything. Pick the smallest skill that unlocks the next step.",
-            "tasks": [
-                f"Complete the first module of: {primary['resources'][0]['title']}.",
-                f"Practise by {primary['focus']}.",
-                "Note one thing you found hard — that is your next lesson, not a failure.",
-            ],
-        },
-        {
-            "phase": "03",
-            "title": "Make it visible",
-            "timeframe": "Weeks 5–8",
-            "description": "Translate your experience into a CV, a portfolio and a story you can say out loud.",
-            "tasks": [
-                "Refresh your CV around outcomes, not job titles.",
-                "Create one portfolio piece or work sample you can share.",
-                "Ask two people you trust for honest feedback.",
-            ],
-        },
-        {
-            "phase": "04",
-            "title": "Step out",
-            "timeframe": "Weeks 9–12",
-            "description": "Small, consistent outreach beats one perfect application.",
-            "tasks": [
-                "Apply to five roles or opportunities — quality over quantity.",
-                "Have one conversation with someone already doing the work.",
-                "Review what you learned and adjust your plan for the next 90 days.",
-            ],
-        },
-    ]
+    if is_my:
+        primary_my = CAREERS_MY.get(primary_raw["key"], {})
+        primary_focus = primary_my.get("focus", primary_raw["focus"])
+        primary_title = primary_top["title"]
+        primary_resources = primary_top["resources"]
+        primary_core_names = primary_top["skills"]
 
-    gaps = []
-    user_skills = set(skills)
-    for core in primary["core_skills"]:
-        if core["skill"] not in user_skills:
-            gaps.append(
-                {
-                    "skill": core["name"],
-                    "why": f"Listed as a core skill for {primary['title'].lower()}.",
-                    "resource": primary["resources"][len(gaps) % len(primary["resources"])],
-                }
-            )
-        if len(gaps) == 3:
-            break
-    if not gaps:
-        for core in primary["core_skills"][:2]:
-            gaps.append(
-                {
-                    "skill": core["name"],
-                    "why": "Keep sharpening this strength — it will set you apart.",
-                    "resource": primary["resources"][0],
-                }
-            )
+        roadmap = [
+            {
+                "phase": "၀၁",
+                "title": "ရှိပြီးသားများကို ပြန်လည်စုစည်းပါ",
+                "timeframe": "အပတ် ၁–၂",
+                "description": "သင့်တွင် ရှိပြီးသားအရာများကို အမည်တပ်ပါ။ အခကြေးငွေရအလုပ်၊ မိသားစုပြုစုစောင့်ရှောက်မှုနှင့် ရပ်ရွာအတွေ့အကြုံအားလုံးက အရေးပါပါသည်။",
+                "tasks": [
+                    "အလုပ်ခွင်၊ အိမ် သို့မဟုတ် ရပ်ရွာတွင် သင်ဂုဏ်ယူရသော လုပ်ဆောင်ခဲ့မှု ငါးခုကို စာရင်းပြုစုပါ။",
+                    "တစ်ခုချင်းစီအတွက် လိုအပ်ခဲ့သော ကျွမ်းကျင်မှုများကို ရိုးရှင်းသော စကားလုံးများဖြင့် ချရေးပါ။",
+                    f"ပထမဆုံး စူးစမ်းလေ့လာရန် လမ်းကြောင်းတစ်ခု ရွေးချယ်ပါ — {primary_title}။",
+                ],
+            },
+            {
+                "phase": "၀၂",
+                "title": "လိုအပ်ချက်တစ်ခုကို ဖြည့်ဆည်းပါ",
+                "timeframe": "အပတ် ၃–၄",
+                "description": "အရာအားလုံးကို တစ်ခါတည်း သင်ယူနေစရာ မလိုပါ။ နောက်တစ်ဆင့်ကို ဖွင့်ပေးမည့် အသေးငယ်ဆုံး ကျွမ်းကျင်မှုကို ရွေးချယ်ပါ။",
+                "tasks": [
+                    f"ပထမဆုံး သင်ခန်းစာအပိုင်းကို ပြီးစီးအောင် လေ့လာပါ — {primary_resources[0]['title']}။",
+                    f"လက်တွေ့လေ့ကျင့်ပါ — {primary_focus}။",
+                    "သင်ခက်ခဲသည်ဟု ခံစားရသော အရာတစ်ခုကို မှတ်သားထားပါ — ၎င်းသည် ရှုံးနိမ့်မှုမဟုတ်ဘဲ နောက်ထပ်သင်ယူစရာ ဖြစ်ပါသည်။",
+                ],
+            },
+            {
+                "phase": "၀၃",
+                "title": "မြင်သာအောင် ပြသပါ",
+                "timeframe": "အပတ် ၅–၈",
+                "description": "သင့်အတွေ့အကြုံများကို CV၊ Portfolio နှင့် ယုံကြည်မှုရှိရှိ ပြောပြနိုင်မည့် အကြောင်းအရာတစ်ခုအဖြစ် ပြောင်းလဲပါ။",
+                "tasks": [
+                    "ရာထူးအမည်များထက် ရလဒ်များကို အခြေခံ၍ သင့် CV ကို ပြန်လည်ပြင်ဆင်ပါ။",
+                    "မျှဝေပြသနိုင်မည့် Portfolio လက်ရာ သို့မဟုတ် အလုပ်နမူနာတစ်ခု ဖန်တီးပါ။",
+                    "သင်ယုံကြည်ရသူ နှစ်ဦးထံမှ ရိုးသားသော အကြံပြုချက် တောင်းခံပါ။",
+                ],
+            },
+            {
+                "phase": "၀၄",
+                "title": "ရှေ့သို့ ခြေလှမ်းလှမ်းပါ",
+                "timeframe": "အပတ် ၉–၁၂",
+                "description": "ပြီးပြည့်စုံသော လျှောက်လွှာတစ်ခုတည်းထက် မှန်မှန်လုပ်ဆောင်သော ဆက်သွယ်မှုငယ်များက ပိုမိုအကျိုးရှိပါသည်။",
+                "tasks": [
+                    "ရာထူး သို့မဟုတ် အခွင့်အလမ်း ငါးခုသို့ လျှောက်ထားပါ — အရေအတွက်ထက် အရည်အသွေးကို ဦးစားပေးပါ။",
+                    "ထိုအလုပ်ကို လက်ရှိလုပ်ကိုင်နေသူတစ်ဦးနှင့် စကားတစ်ကြိမ် ဆွေးနွေးကြည့်ပါ။",
+                    "သင်သင်ယူခဲ့သည်များကို ပြန်လည်သုံးသပ်ပြီး နောက်ရက် ၉၀ အတွက် အစီအစဉ်ကို ညှိယူပါ။",
+                ],
+            },
+        ]
 
-    note = (
-        "A career break does not erase your experience. Caregiving, community work and study "
-        "all build transferable skills — we have built your roadmap around what you already know."
-        if career_break
-        else "Your roadmap is a starting point, not a test. Adjust it to your life and pace."
-    )
+        gaps = []
+        user_skills = set(skills)
+        for idx, core in enumerate(primary_raw["core_skills"]):
+            if core["skill"] not in user_skills:
+                skill_name = primary_core_names[idx] if idx < len(primary_core_names) else core["name"]
+                gaps.append(
+                    {
+                        "skill": skill_name,
+                        "why": f"{primary_title} အတွက် အဓိကကျွမ်းကျင်မှုတစ်ခုအဖြစ် ဖော်ပြထားပါသည်။",
+                        "resource": primary_resources[len(gaps) % len(primary_resources)],
+                    }
+                )
+            if len(gaps) == 3:
+                break
+        if not gaps:
+            for idx, core in enumerate(primary_raw["core_skills"][:2]):
+                skill_name = primary_core_names[idx] if idx < len(primary_core_names) else core["name"]
+                gaps.append(
+                    {
+                        "skill": skill_name,
+                        "why": "ဤအားသာချက်ကို ဆက်လက်ထက်မြက်အောင် လေ့ကျင့်ပါ — ၎င်းက သင့်ကို ထူးခြားပေါ်လွင်စေပါလိမ့်မည်။",
+                        "resource": primary_resources[0],
+                    }
+                )
+
+        note = (
+            "အလုပ်အကိုင် ခေတ္တရပ်နားခဲ့ခြင်းသည် သင့်အတွေ့အကြုံများကို ပျောက်ပျက်မသွားစေပါ။ မိသားစုပြုစုစောင့်ရှောက်မှု၊ ရပ်ရွာလုပ်ငန်းနှင့် သင်ယူမှုအားလုံးသည် ပြောင်းလဲအသုံးချနိုင်သော ကျွမ်းကျင်မှုများကို တည်ဆောက်ပေးပါသည် — သင်သိပြီးသားအရာများအပေါ် အခြေခံ၍ သင့်လမ်းညွှန်ကို တည်ဆောက်ထားပါသည်။"
+            if career_break
+            else "သင့်လမ်းညွှန်သည် စာမေးပွဲတစ်ခုမဟုတ်ဘဲ စတင်ရာနေရာတစ်ခုသာ ဖြစ်ပါသည်။ သင့်ဘဝနှင့် အရှိန်အဟုန်အတိုင်း ညှိယူအသုံးပြုပါ။"
+        )
+    else:
+        roadmap = [
+            {
+                "phase": "01",
+                "title": "Take stock",
+                "timeframe": "Weeks 1–2",
+                "description": "Name what you already carry. Experience from paid work, caregiving and community life all counts.",
+                "tasks": [
+                    "List five things you have done that you are proud of — at work, at home or in your community.",
+                    "Write down the skills each one required, in plain language.",
+                    f"Choose one direction to explore first: {primary_raw['title'].lower()}.",
+                ],
+            },
+            {
+                "phase": "02",
+                "title": "Close one gap",
+                "timeframe": "Weeks 3–4",
+                "description": "You do not need to learn everything. Pick the smallest skill that unlocks the next step.",
+                "tasks": [
+                    f"Complete the first module of: {primary_raw['resources'][0]['title']}.",
+                    f"Practise by {primary_raw['focus']}.",
+                    "Note one thing you found hard — that is your next lesson, not a failure.",
+                ],
+            },
+            {
+                "phase": "03",
+                "title": "Make it visible",
+                "timeframe": "Weeks 5–8",
+                "description": "Translate your experience into a CV, a portfolio and a story you can say out loud.",
+                "tasks": [
+                    "Refresh your CV around outcomes, not job titles.",
+                    "Create one portfolio piece or work sample you can share.",
+                    "Ask two people you trust for honest feedback.",
+                ],
+            },
+            {
+                "phase": "04",
+                "title": "Step out",
+                "timeframe": "Weeks 9–12",
+                "description": "Small, consistent outreach beats one perfect application.",
+                "tasks": [
+                    "Apply to five roles or opportunities — quality over quantity.",
+                    "Have one conversation with someone already doing the work.",
+                    "Review what you learned and adjust your plan for the next 90 days.",
+                ],
+            },
+        ]
+
+        gaps = []
+        user_skills = set(skills)
+        for core in primary_raw["core_skills"]:
+            if core["skill"] not in user_skills:
+                gaps.append(
+                    {
+                        "skill": core["name"],
+                        "why": f"Listed as a core skill for {primary_raw['title'].lower()}.",
+                        "resource": primary_raw["resources"][len(gaps) % len(primary_raw["resources"])],
+                    }
+                )
+            if len(gaps) == 3:
+                break
+        if not gaps:
+            for core in primary_raw["core_skills"][:2]:
+                gaps.append(
+                    {
+                        "skill": core["name"],
+                        "why": "Keep sharpening this strength — it will set you apart.",
+                        "resource": primary_raw["resources"][0],
+                    }
+                )
+
+        note = (
+            "A career break does not erase your experience. Caregiving, community work and study "
+            "all build transferable skills — we have built your roadmap around what you already know."
+            if career_break
+            else "Your roadmap is a starting point, not a test. Adjust it to your life and pace."
+        )
 
     return {
         "matches": top,
@@ -356,11 +494,11 @@ def evaluate(
         "gaps": gaps,
         "note": note,
         "primary": {
-            "key": primary["key"],
-            "title": primary["title"],
-            "tagline": primary["tagline"],
-            "growth": primary["growth"],
-            "resources": primary["resources"],
-            "note": primary.get("note"),
+            "key": primary_raw["key"],
+            "title": primary_top["title"],
+            "tagline": primary_top["tagline"],
+            "growth": primary_top["growth"],
+            "resources": primary_top["resources"],
+            "note": primary_top["note"],
         },
     }

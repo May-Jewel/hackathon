@@ -18,6 +18,17 @@ from pydantic import BaseModel, Field
 from . import career
 from .db import get_conn, init_db
 from .security import hash_password, make_token, read_token, verify_password
+from .translations_my import (
+    ABUSE_REPLY_MY,
+    ABUSE_TERMS_MY,
+    COMPANION_SYSTEM_PROMPT_MY,
+    CRISIS_REPLY_MY,
+    CRISIS_TERMS_MY,
+    ERRORS_MY,
+    EVENTS_MY,
+    HEALTH_ARTICLES_MY,
+    fallback_reply_my,
+)
 
 logger = logging.getLogger("her.api")
 
@@ -93,18 +104,33 @@ def db() -> Generator[sqlite3.Connection, None, None]:
         conn.close()
 
 
+def req_lang(
+    x_lang: Optional[str] = Header(default="en", alias="X-Lang"),
+    lang: Optional[str] = None,
+) -> str:
+    candidate = (lang or x_lang or "en").strip().lower()
+    return "my" if candidate == "my" else "en"
+
+
+def _err(lang: str, msg: str) -> str:
+    if lang == "my":
+        return ERRORS_MY.get(msg, msg)
+    return msg
+
+
 def current_user(
     authorization: Optional[str] = Header(default=None),
+    lang: str = Depends(req_lang),
     conn: sqlite3.Connection = Depends(db),
 ) -> sqlite3.Row:
     if not authorization or not authorization.lower().startswith("bearer "):
-        raise HTTPException(status_code=401, detail="Please sign in to continue.")
+        raise HTTPException(status_code=401, detail=_err(lang, "Please sign in to continue."))
     user_id = read_token(authorization.split(" ", 1)[1].strip())
     if not user_id:
-        raise HTTPException(status_code=401, detail="Your session has expired. Please sign in again.")
+        raise HTTPException(status_code=401, detail=_err(lang, "Your session has expired. Please sign in again."))
     row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
     if not row:
-        raise HTTPException(status_code=401, detail="Account not found.")
+        raise HTTPException(status_code=401, detail=_err(lang, "Account not found."))
     return row
 
 
@@ -179,6 +205,7 @@ class CareerBody(BaseModel):
 class ChatBody(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
     history: list[dict] = Field(default_factory=list)
+    lang: Optional[str] = None
 
 
 # --------------------------------------------------------------------------
@@ -190,22 +217,26 @@ def health() -> dict:
 
 
 @app.post("/api/auth/register")
-def register(body: RegisterBody, conn: sqlite3.Connection = Depends(db)) -> dict:
+def register(
+    body: RegisterBody,
+    lang: str = Depends(req_lang),
+    conn: sqlite3.Connection = Depends(db),
+) -> dict:
     email = body.email.strip().lower()
     name = body.display_name.strip()
     if not name:
-        raise HTTPException(status_code=400, detail="Please tell us your name.")
+        raise HTTPException(status_code=400, detail=_err(lang, "Please tell us your name."))
     if not _email_ok(email):
-        raise HTTPException(status_code=400, detail="Please enter a valid email address.")
+        raise HTTPException(status_code=400, detail=_err(lang, "Please enter a valid email address."))
     existing = conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
     if existing:
-        raise HTTPException(status_code=409, detail="An account with this email already exists.")
+        raise HTTPException(status_code=409, detail=_err(lang, "An account with this email already exists."))
 
     now = _now()
     cursor = conn.execute(
         "INSERT INTO users (display_name, email, password_hash, preferred_language, plan, plan_status, created_at) "
-        "VALUES (?, ?, ?, 'en', 'free', 'active', ?)",
-        (name, email, hash_password(body.password), now),
+        "VALUES (?, ?, ?, ?, 'free', 'active', ?)",
+        (name, email, hash_password(body.password), lang, now),
     )
     user_id = int(cursor.lastrowid)
     conn.execute(
@@ -217,11 +248,15 @@ def register(body: RegisterBody, conn: sqlite3.Connection = Depends(db)) -> dict
 
 
 @app.post("/api/auth/login")
-def login(body: LoginBody, conn: sqlite3.Connection = Depends(db)) -> dict:
+def login(
+    body: LoginBody,
+    lang: str = Depends(req_lang),
+    conn: sqlite3.Connection = Depends(db),
+) -> dict:
     email = body.email.strip().lower()
     row = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
     if not row or not verify_password(body.password, row["password_hash"]):
-        raise HTTPException(status_code=401, detail="Email or password is incorrect.")
+        raise HTTPException(status_code=401, detail=_err(lang, "Email or password is incorrect."))
     return {"token": make_token(row["id"]), "user": user_payload(conn, row)}
 
 
@@ -233,12 +268,13 @@ def me(user: sqlite3.Row = Depends(current_user), conn: sqlite3.Connection = Dep
 @app.patch("/api/me")
 def update_me(
     body: dict,
+    lang: str = Depends(req_lang),
     user: sqlite3.Row = Depends(current_user),
     conn: sqlite3.Connection = Depends(db),
 ) -> dict:
     language = body.get("preferred_language")
     if language not in {"en", "my"}:
-        raise HTTPException(status_code=400, detail="Unsupported language.")
+        raise HTTPException(status_code=400, detail=_err(lang, "Unsupported language."))
     conn.execute("UPDATE users SET preferred_language = ? WHERE id = ?", (language, user["id"]))
     row = conn.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
     return user_payload(conn, row)
@@ -293,6 +329,7 @@ def create_journal(
 @app.delete("/api/journal/{entry_id}")
 def delete_journal(
     entry_id: int,
+    lang: str = Depends(req_lang),
     user: sqlite3.Row = Depends(current_user),
     conn: sqlite3.Connection = Depends(db),
 ) -> dict:
@@ -300,7 +337,7 @@ def delete_journal(
         "DELETE FROM journal_entries WHERE id = ? AND user_id = ?", (entry_id, user["id"])
     )
     if cursor.rowcount == 0:
-        raise HTTPException(status_code=404, detail="Entry not found.")
+        raise HTTPException(status_code=404, detail=_err(lang, "Entry not found."))
     return {"deleted": True}
 
 
@@ -334,6 +371,7 @@ def create_mood(
 @app.delete("/api/moods/{checkin_id}")
 def delete_mood(
     checkin_id: int,
+    lang: str = Depends(req_lang),
     user: sqlite3.Row = Depends(current_user),
     conn: sqlite3.Connection = Depends(db),
 ) -> dict:
@@ -341,7 +379,7 @@ def delete_mood(
         "DELETE FROM mood_checkins WHERE id = ? AND user_id = ?", (checkin_id, user["id"])
     )
     if cursor.rowcount == 0:
-        raise HTTPException(status_code=404, detail="Check-in not found.")
+        raise HTTPException(status_code=404, detail=_err(lang, "Check-in not found."))
     return {"deleted": True}
 
 
@@ -349,12 +387,23 @@ def delete_mood(
 # HER HEALTH — articles and wellness check-ins
 # --------------------------------------------------------------------------
 @app.get("/api/health/articles")
-def health_articles(conn: sqlite3.Connection = Depends(db)) -> list[dict]:
+def health_articles(
+    lang: str = Depends(req_lang),
+    conn: sqlite3.Connection = Depends(db),
+) -> list[dict]:
     rows = conn.execute("SELECT * FROM health_articles ORDER BY last_reviewed_at DESC").fetchall()
     articles = []
     for row in rows:
         item = dict(row)
         item["content"] = json.loads(item["content"])
+        if lang == "my":
+            translated = HEALTH_ARTICLES_MY.get(item["title"])
+            if translated:
+                item["title"] = translated["title"]
+                item["summary"] = translated["summary"]
+                item["category"] = translated["category"]
+                item["reviewer"] = translated["reviewer"]
+                item["content"] = translated["content"]
         articles.append(item)
     return articles
 
@@ -373,6 +422,7 @@ def list_health_checkins(
 @app.post("/api/health/checkins")
 def create_health_checkin(
     body: HealthCheckBody,
+    lang: str = Depends(req_lang),
     user: sqlite3.Row = Depends(current_user),
     conn: sqlite3.Connection = Depends(db),
 ) -> dict:
@@ -381,29 +431,58 @@ def create_health_checkin(
         / 20
         * 100
     )
+    is_my = lang == "my"
     if score >= 85:
-        band = "Well supported"
+        band = "ကောင်းမွန်စွာ ပံ့ပိုးမှုရရှိနေ" if is_my else "Well supported"
     elif score >= 65:
-        band = "Steady"
+        band = "တည်ငြိမ်နေ" if is_my else "Steady"
     elif score >= 40:
-        band = "Finding balance"
+        band = "ဟန်ချက်ညီအောင် ကြိုးစားနေ" if is_my else "Finding balance"
     else:
-        band = "Running low"
+        band = "အားအင်နည်းပါးနေ" if is_my else "Running low"
 
     suggestions = []
     if body.sleep <= 2:
-        suggestions.append("Protect one small window for rest tonight — even 20 quiet minutes counts.")
+        suggestions.append(
+            "ဒီညအတွက် အနားယူရန် အချိန်အနည်းငယ်ကို ကာကွယ်ထားပါ — တိတ်ဆိတ်သော မိနစ် ၂၀ မျှပင် အကျိုးရှိပါသည်။"
+            if is_my
+            else "Protect one small window for rest tonight — even 20 quiet minutes counts."
+        )
     if body.energy <= 2:
-        suggestions.append("Ask for one practical lift this week, and let something be good enough.")
+        suggestions.append(
+            "ဤအပတ်တွင် လက်တွေ့ကျသော အကူအညီတစ်ခု တောင်းခံပြီး အရာရာတိုင်းကို ပြီးပြည့်စုံအောင် လုပ်ရန်မလိုကြောင်း လက်ခံပါ။"
+            if is_my
+            else "Ask for one practical lift this week, and let something be good enough."
+        )
     if body.stress >= 4:
-        suggestions.append("Try a two-minute breathing pause before your next task. Name what is within your control.")
+        suggestions.append(
+            "နောက်အလုပ်တစ်ခု မစတင်မီ နှစ်မိနစ်ခန့် အသက်ရှူလေ့ကျင့်ခန်း ပြုလုပ်ကြည့်ပါ။ သင်ထိန်းချုပ်နိုင်သော အရာများကို အမည်တပ်ပါ။"
+            if is_my
+            else "Try a two-minute breathing pause before your next task. Name what is within your control."
+        )
     if body.cycle <= 2:
-        suggestions.append("Note how your cycle is affecting you. Persistent pain or very heavy bleeding is worth checking with a health professional.")
+        suggestions.append(
+            "သင့်ရာသီစက်ဝန်းက သင့်အပေါ် မည်သို့သက်ရောက်သည်ကို မှတ်သားထားပါ။ မပျောက်သော နာကျင်မှု သို့မဟုတ် သွေးဆင်းလွန်ခြင်းအတွက် ကျန်းမာရေးပညာရှင်နှင့် စစ်ဆေးသင့်ပါသည်။"
+            if is_my
+            else "Note how your cycle is affecting you. Persistent pain or very heavy bleeding is worth checking with a health professional."
+        )
     if body.support <= 2:
-        suggestions.append("Reach out to one person you trust. You do not have to carry everything alone.")
+        suggestions.append(
+            "သင်ယုံကြည်ရသူတစ်ဦးထံ ဆက်သွယ်ပါ။ အရာအားလုံးကို သင်တစ်ဦးတည်း ထမ်းပိုးထားစရာ မလိုပါ။"
+            if is_my
+            else "Reach out to one person you trust. You do not have to carry everything alone."
+        )
     if not suggestions:
-        suggestions.append("Keep doing what is working. A short check-in like this helps you notice changes early.")
-    suggestions.append("This is a self-reflection tool, not a medical assessment or diagnosis.")
+        suggestions.append(
+            "အလုပ်ဖြစ်နေသည့် အရာများကို ဆက်လက်လုပ်ဆောင်ပါ။ ဤကဲ့သို့သော စစ်ဆေးမှုအတိုလေးသည် ပြောင်းလဲမှုများကို စောစီးစွာ သတိပြုမိစေရန် ကူညီပေးပါသည်။"
+            if is_my
+            else "Keep doing what is working. A short check-in like this helps you notice changes early."
+        )
+    suggestions.append(
+        "ဤသည်မှာ မိမိကိုယ်ကို ပြန်လည်သုံးသပ်သည့် ကိရိယာတစ်ခုသာဖြစ်ပြီး ဆေးဘက်ဆိုင်ရာ စစ်ဆေးမှု သို့မဟုတ် ရောဂါရှာဖွေမှု မဟုတ်ပါ။"
+        if is_my
+        else "This is a self-reflection tool, not a medical assessment or diagnosis."
+    )
 
     cursor = conn.execute(
         "INSERT INTO health_checkins (user_id, sleep, energy, stress, cycle, support, score, created_at) "
@@ -432,7 +511,9 @@ def _profile_payload(row: sqlite3.Row) -> dict:
 
 @app.get("/api/career/profile")
 def get_career_profile(
-    user: sqlite3.Row = Depends(current_user), conn: sqlite3.Connection = Depends(db)
+    lang: str = Depends(req_lang),
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(db),
 ) -> dict:
     row = conn.execute("SELECT * FROM career_profiles WHERE user_id = ?", (user["id"],)).fetchone()
     if not row:
@@ -443,6 +524,7 @@ def get_career_profile(
         profile["skills"],
         profile["preferred_work_type"],
         profile["career_break"],
+        lang=lang,
     )
     return {"profile": profile, "result": result}
 
@@ -450,6 +532,7 @@ def get_career_profile(
 @app.post("/api/career/assessment")
 def career_assessment(
     body: CareerBody,
+    lang: str = Depends(req_lang),
     user: sqlite3.Row = Depends(current_user),
     conn: sqlite3.Connection = Depends(db),
 ) -> dict:
@@ -483,7 +566,7 @@ def career_assessment(
         ),
     )
     result = career.evaluate(
-        body.career_interests, body.skills, body.preferred_work_type, body.career_break
+        body.career_interests, body.skills, body.preferred_work_type, body.career_break, lang=lang
     )
     row = conn.execute("SELECT * FROM career_profiles WHERE user_id = ?", (user["id"],)).fetchone()
     return {"profile": _profile_payload(row), "result": result}
@@ -494,7 +577,9 @@ def career_assessment(
 # --------------------------------------------------------------------------
 @app.get("/api/community/events")
 def events(
-    user: sqlite3.Row = Depends(current_user), conn: sqlite3.Connection = Depends(db)
+    lang: str = Depends(req_lang),
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(db),
 ) -> list[dict]:
     rows = conn.execute("SELECT * FROM community_events ORDER BY event_date ASC").fetchall()
     registrations = {
@@ -504,20 +589,32 @@ def events(
             (user["id"],),
         ).fetchall()
     }
-    return [{**dict(row), "registered": row["id"] in registrations} for row in rows]
+    items = []
+    for row in rows:
+        item = {**dict(row), "registered": row["id"] in registrations}
+        if lang == "my":
+            translated = EVENTS_MY.get(item["title"])
+            if translated:
+                item["title"] = translated["title"]
+                item["description"] = translated["description"]
+                item["event_type"] = translated["event_type"]
+                item["location_or_online_link"] = translated["location_or_online_link"]
+        items.append(item)
+    return items
 
 
 @app.post("/api/community/events/{event_id}/register")
 def register_event(
     event_id: int,
+    lang: str = Depends(req_lang),
     user: sqlite3.Row = Depends(current_user),
     conn: sqlite3.Connection = Depends(db),
 ) -> dict:
     event = conn.execute("SELECT * FROM community_events WHERE id = ?", (event_id,)).fetchone()
     if not event:
-        raise HTTPException(status_code=404, detail="Event not found.")
+        raise HTTPException(status_code=404, detail=_err(lang, "Event not found."))
     if event["registration_status"] != "open":
-        raise HTTPException(status_code=400, detail="Registration is not open for this event.")
+        raise HTTPException(status_code=400, detail=_err(lang, "Registration is not open for this event."))
     conn.execute(
         "INSERT OR IGNORE INTO event_registrations (event_id, user_id, registration_status, created_at) "
         "VALUES (?, ?, 'registered', ?)",
@@ -659,14 +756,15 @@ def _extract_groq_error(raw_body: str) -> str:
     return raw_body.strip()[:200] or "Unknown Groq API error"
 
 
-def _groq_reply(message: str, history: list[dict]) -> Optional[str]:
+def _groq_reply(message: str, history: list[dict], lang: str = "en") -> Optional[str]:
     _load_env()
     api_key = os.environ.get("GROQ_API_KEY", "").strip()
     if not api_key or api_key == "gsk_your_key_here":
         return None
 
     model = os.environ.get("GROQ_MODEL", DEFAULT_GROQ_MODEL).strip() or DEFAULT_GROQ_MODEL
-    messages: list[dict[str, str]] = [{"role": "system", "content": COMPANION_SYSTEM_PROMPT}]
+    system_prompt = COMPANION_SYSTEM_PROMPT_MY if lang == "my" else COMPANION_SYSTEM_PROMPT
+    messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt}]
 
     for item in history[-8:]:
         role = item.get("role") if isinstance(item, dict) else None
@@ -712,25 +810,33 @@ def _groq_reply(message: str, history: list[dict]) -> Optional[str]:
         logger.error("Could not reach Groq API (%s)", type(err).__name__)
         raise HTTPException(
             status_code=502,
-            detail="Could not reach Groq API. Check your network connection and try again.",
+            detail=_err(lang, "Could not reach Groq API. Check your network connection and try again."),
         ) from err
     except (KeyError, IndexError, ValueError, TypeError) as err:
         logger.warning("Unexpected Groq response (%s); falling back to local companion reply.", type(err).__name__)
         return None
 
 
-def companion_reply(message: str, history: Optional[list[dict]] = None) -> dict:
+def companion_reply(message: str, history: Optional[list[dict]] = None, lang: str = "en") -> dict:
     lower = _normalise(message)
-    if any(term in lower for term in CRISIS_TERMS):
-        return {"reply": CRISIS_REPLY, "crisis": True}
-    if any(term in lower for term in ABUSE_TERMS):
-        return {"reply": ABUSE_REPLY, "crisis": True}
+    is_my = lang == "my"
+    if any(term in lower for term in CRISIS_TERMS) or any(term in lower for term in CRISIS_TERMS_MY):
+        return {"reply": CRISIS_REPLY_MY if is_my else CRISIS_REPLY, "crisis": True}
+    if any(term in lower for term in ABUSE_TERMS) or any(term in lower for term in ABUSE_TERMS_MY):
+        return {"reply": ABUSE_REPLY_MY if is_my else ABUSE_REPLY, "crisis": True}
 
-    reply = _groq_reply(message, history or []) or _fallback_reply(lower)
+    reply = _groq_reply(message, history or [], lang=lang) or (
+        fallback_reply_my(lower) if is_my else _fallback_reply(lower)
+    )
     return {"reply": reply, "crisis": False}
 
 
 @app.post("/api/ai/chat")
-def ai_chat(body: ChatBody, user: sqlite3.Row = Depends(current_user)) -> dict:
+def ai_chat(
+    body: ChatBody,
+    lang: str = Depends(req_lang),
+    user: sqlite3.Row = Depends(current_user),
+) -> dict:
     # The companion is stateless: nothing from this exchange is written to the database.
-    return companion_reply(body.message.strip(), body.history)
+    effective_lang = "my" if (body.lang or lang) == "my" else "en"
+    return companion_reply(body.message.strip(), body.history, lang=effective_lang)

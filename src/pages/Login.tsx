@@ -22,14 +22,14 @@ import { cn } from "../lib/format";
 type Mode = "login" | "register";
 
 const PILLARS = [
-  { icon: HeartHandshake, label: "Feel supported", text: "A private space for feelings" },
-  { icon: Sprout, label: "Grow empowered", text: "Health, learning and career tools" },
-  { icon: UsersRound, label: "Belong together", text: "Community that shows up" },
+  { icon: HeartHandshake, labelKey: "login.pillar1.label" as const, textKey: "login.pillar1.text" as const },
+  { icon: Sprout, labelKey: "login.pillar2.label" as const, textKey: "login.pillar2.text" as const },
+  { icon: UsersRound, labelKey: "login.pillar3.label" as const, textKey: "login.pillar3.text" as const },
 ];
 
 export default function Login() {
   const { user, login, register } = useAuth();
-  const { lang, setLang } = useLang();
+  const { lang, setLang, t } = useLang();
   const navigate = useNavigate();
 
   const [mode, setMode] = useState<Mode>("login");
@@ -53,19 +53,19 @@ export default function Login() {
 
     if (mode === "register") {
       if (name.trim().length < 2) {
-        setError("Please tell us what to call you.");
+        setError(t("login.err.name"));
         return;
       }
       if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
-        setError("Please enter a valid email address.");
+        setError(t("login.err.email"));
         return;
       }
       if (password.length < 6) {
-        setError("Please choose a password with at least 6 characters.");
+        setError(t("login.err.passwordLength"));
         return;
       }
     } else if (!email.trim() || !password) {
-      setError("Please enter your email and password.");
+      setError(t("login.err.missingCreds"));
       return;
     }
 
@@ -75,7 +75,7 @@ export default function Login() {
       else await register(name.trim(), email.trim(), password);
       navigate("/dashboard", { replace: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
+      setError(err instanceof Error ? err.message : t("login.err.generic"));
     } finally {
       setSubmitting(false);
     }
@@ -90,7 +90,7 @@ export default function Login() {
       await login("demo@her.app", "herdemo");
       navigate("/dashboard", { replace: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not open the demo. Please try again.");
+      setError(err instanceof Error ? err.message : t("login.err.demo"));
     } finally {
       setSubmitting(false);
     }
@@ -126,16 +126,20 @@ export default function Login() {
         <div className="relative max-w-[520px] py-10">
           <p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.26em] text-rose/85">
             <span className="h-px w-6 bg-rose/50" />
-            Women's wellbeing & empowerment
+            {t("login.brand.eyebrow")}
           </p>
           <h1 className="mt-5 font-display text-[56px] font-light leading-[0.98] tracking-[-0.02em] text-cream xl:text-[72px]">
-            A space of
-            <br />
-            <em className="font-light italic text-rose">her</em> own.
+            {t("login.brand.titleLine1") && (
+              <>
+                {t("login.brand.titleLine1")}
+                <br />
+              </>
+            )}
+            <em className="font-light italic text-rose">{t("login.brand.titleEm")}</em>{" "}
+            {t("login.brand.titleEnd")}
           </h1>
           <p className="mt-7 max-w-md text-[14.5px] leading-[1.8] text-cream/55">
-            Emotional support, clear health education, career guidance, news that matters and a
-            community that shows up — together in one welcoming place.
+            {t("login.brand.desc")}
           </p>
 
           <div className="mt-9 grid gap-3">
@@ -143,15 +147,15 @@ export default function Login() {
               const Icon = pillar.icon;
               return (
                 <div
-                  key={pillar.label}
+                  key={pillar.labelKey}
                   className="flex items-center gap-3.5 rounded-2xl border border-white/[0.07] bg-white/[0.04] px-4 py-3 backdrop-blur-sm"
                 >
                   <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-rose/15 text-rose">
                     <Icon size={16} strokeWidth={1.8} />
                   </span>
                   <div>
-                    <p className="text-[12.5px] font-semibold text-cream/90">{pillar.label}</p>
-                    <p className="text-[11px] text-cream/40">{pillar.text}</p>
+                    <p className="text-[12.5px] font-semibold text-cream/90">{t(pillar.labelKey)}</p>
+                    <p className="text-[11px] text-cream/40">{t(pillar.textKey)}</p>
                   </div>
                 </div>
               );
@@ -161,12 +165,12 @@ export default function Login() {
 
         <div className="relative flex items-end justify-between gap-6">
           <p className="max-w-[300px] font-display text-[17px] italic leading-relaxed text-cream/60">
-            "You do not have to carry it all alone."
+            {t("login.brand.quote")}
           </p>
           <p className="text-right text-[9.5px] uppercase leading-relaxed tracking-[0.2em] text-cream/30">
-            HER · A space of
+            {t("login.brand.footerTop")}
             <br />
-            her own
+            {t("login.brand.footerBottom")}
           </p>
         </div>
       </section>
@@ -181,7 +185,7 @@ export default function Login() {
           </div>
           <div className="ml-auto flex items-center gap-2">
             <span className="hidden text-[10px] font-bold uppercase tracking-[0.2em] text-ink-soft/60 sm:inline">
-              Language
+              {t("common.language")}
             </span>
             <div className="flex rounded-full border border-ink/10 bg-paper/70 p-0.5">
               {(["en", "my"] as const).map((option) => (
@@ -217,36 +221,34 @@ export default function Login() {
                       : "text-ink-soft hover:text-ink",
                   )}
                 >
-                  {option === "login" ? "Sign in" : "Create account"}
+                  {option === "login" ? t("login.tab.login") : t("login.tab.register")}
                 </button>
               ))}
             </div>
 
             <p className="eyebrow">
-              {mode === "login" ? "Welcome back" : "A gentle beginning"}
+              {mode === "login" ? t("login.eyebrow.login") : t("login.eyebrow.register")}
             </p>
             <h2 className="mt-2 font-display text-[36px] leading-[1.05] tracking-[-0.015em] text-ink sm:text-[42px]">
               {mode === "login" ? (
                 <>
-                  Good to see you <em className="italic text-berry">again.</em>
+                  {t("login.heading.login")} <em className="italic text-berry">{t("login.heading.loginEm")}</em>
                 </>
               ) : (
                 <>
-                  Make a little room <em className="italic text-berry">for you.</em>
+                  {t("login.heading.register")} <em className="italic text-berry">{t("login.heading.registerEm")}</em>
                 </>
               )}
             </h2>
             <p className="mt-3 text-[13px] leading-relaxed text-ink-soft">
-              {mode === "login"
-                ? "Sign in to your private space. Everything you write here belongs to you."
-                : "Create a free account to begin. You can explore without sharing anything you are not ready to."}
+              {mode === "login" ? t("login.sub.login") : t("login.sub.register")}
             </p>
 
             <form onSubmit={handleSubmit} className="mt-7 space-y-4" noValidate>
               {mode === "register" && (
                 <div>
                   <label htmlFor="name" className="mb-1.5 block text-[12px] font-semibold text-ink">
-                    What should we call you?
+                    {t("login.nameLabel")}
                   </label>
                   <div className="relative">
                     <UserRound
@@ -259,7 +261,7 @@ export default function Login() {
                       autoComplete="name"
                       value={name}
                       onChange={(event) => setName(event.target.value)}
-                      placeholder="Your name or a name you like"
+                      placeholder={t("login.namePlaceholder")}
                       className="input pl-10"
                     />
                   </div>
@@ -268,7 +270,7 @@ export default function Login() {
 
               <div>
                 <label htmlFor="email" className="mb-1.5 block text-[12px] font-semibold text-ink">
-                  Email address
+                  {t("login.emailLabel")}
                 </label>
                 <div className="relative">
                   <Mail
@@ -281,7 +283,7 @@ export default function Login() {
                     autoComplete="email"
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
-                    placeholder="you@example.com"
+                    placeholder={t("login.emailPlaceholder")}
                     className="input pl-10"
                   />
                 </div>
@@ -290,10 +292,10 @@ export default function Login() {
               <div>
                 <div className="mb-1.5 flex items-center justify-between">
                   <label htmlFor="password" className="text-[12px] font-semibold text-ink">
-                    Password
+                    {t("login.passwordLabel")}
                   </label>
                   {mode === "register" && (
-                    <span className="text-[10.5px] text-ink-soft">At least 6 characters</span>
+                    <span className="text-[10.5px] text-ink-soft">{t("login.passwordHint")}</span>
                   )}
                 </div>
                 <div className="relative">
@@ -313,7 +315,7 @@ export default function Login() {
                   <button
                     type="button"
                     onClick={() => setShowPassword((value) => !value)}
-                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    aria-label={showPassword ? t("login.hidePassword") : t("login.showPassword")}
                     className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-ink-soft/60 transition hover:bg-ink/5 hover:text-ink"
                   >
                     {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
@@ -335,7 +337,7 @@ export default function Login() {
                   <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
                 ) : (
                   <>
-                    {mode === "login" ? "Enter your space" : "Create my space"}
+                    {mode === "login" ? t("login.submit.login") : t("login.submit.register")}
                     <ArrowRight size={16} />
                   </>
                 )}
@@ -345,7 +347,7 @@ export default function Login() {
             <div className="my-6 flex items-center gap-3">
               <span className="h-px flex-1 bg-ink/[0.08]" />
               <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-ink-soft/55">
-                or
+                {t("login.or")}
               </span>
               <span className="h-px flex-1 bg-ink/[0.08]" />
             </div>
@@ -361,10 +363,10 @@ export default function Login() {
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-[12.5px] font-semibold text-ink">
-                  Step into the demo space
+                  {t("login.demo.title")}
                 </span>
                 <span className="block truncate text-[10.5px] text-ink-soft">
-                  demo@her.app · sample account with gentle demo data
+                  {t("login.demo.desc")}
                 </span>
               </span>
               <ArrowRight
@@ -376,16 +378,14 @@ export default function Login() {
             <div className="mt-6 flex items-start gap-2.5 rounded-2xl bg-sand/40 px-4 py-3">
               <ShieldCheck size={15} className="mt-0.5 shrink-0 text-sage" />
               <p className="text-[11px] leading-relaxed text-ink-soft">
-                HER is a hackathon prototype. Please use sample information only — do not enter
-                real sensitive health, medical or personal details. You can explore everything
-                without the AI companion.
+                {t("login.notice")}
               </p>
             </div>
           </div>
         </div>
 
         <p className="relative pb-2 text-center text-[10px] uppercase tracking-[0.22em] text-ink-soft/50">
-          Feel supported · Grow empowered · Belong together
+          {t("login.footer")}
         </p>
       </main>
     </div>

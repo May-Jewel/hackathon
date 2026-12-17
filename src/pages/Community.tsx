@@ -14,60 +14,30 @@ import {
   UsersRound,
 } from "lucide-react";
 import { PageHeader, Tag } from "../components/ui";
-import { useLang } from "../context/LanguageContext";
+import { useLang, type TranslationKey } from "../context/LanguageContext";
 import { useToast } from "../context/ToastContext";
 import { api } from "../lib/api";
 import { cn, countdown, formatDayMonth, formatEventDate } from "../lib/format";
 import type { CommunityEvent } from "../types";
 
-const PROGRAMME = [
-  {
-    month: "Month 1",
-    name: "Her Voices",
-    theme: "Every woman has a story worth hearing.",
-    icon: Mic2,
-    color: "#9a3d61",
-    tint: "#f6e2e1",
-  },
-  {
-    month: "Month 2",
-    name: "Her Health",
-    theme: "Knowledge helps women make informed choices.",
-    icon: HeartPulse,
-    color: "#2f5f68",
-    tint: "#e0eef0",
-  },
-  {
-    month: "Month 3",
-    name: "Her Future",
-    theme: "Her experience still has value.",
-    icon: Compass,
-    color: "#7f6026",
-    tint: "#f7ecd9",
-  },
-  {
-    month: "Month 4",
-    name: "Her Together",
-    theme: "Stronger communities grow together.",
-    icon: UsersRound,
-    color: "#45654f",
-    tint: "#e4ede6",
-  },
+const PROGRAMME: Array<{
+  monthKey: TranslationKey;
+  nameKey: TranslationKey;
+  themeKey: TranslationKey;
+  icon: typeof Mic2;
+  color: string;
+  tint: string;
+}> = [
+  { monthKey: "comm.month1", nameKey: "comm.prog.1", themeKey: "comm.prog.1.theme", icon: Mic2, color: "#9a3d61", tint: "#f6e2e1" },
+  { monthKey: "comm.month2", nameKey: "comm.prog.2", themeKey: "comm.prog.2.theme", icon: HeartPulse, color: "#2f5f68", tint: "#e0eef0" },
+  { monthKey: "comm.month3", nameKey: "comm.prog.3", themeKey: "comm.prog.3.theme", icon: Compass, color: "#7f6026", tint: "#f7ecd9" },
+  { monthKey: "comm.month4", nameKey: "comm.prog.4", themeKey: "comm.prog.4.theme", icon: UsersRound, color: "#45654f", tint: "#e4ede6" },
 ];
 
-const CARE_RULES = [
-  {
-    title: "Consent first",
-    text: "Share only your own story. Never someone else's without their permission.",
-  },
-  {
-    title: "Respect privacy",
-    text: "What is shared in a circle stays in the circle. No screenshots, no naming others.",
-  },
-  {
-    title: "Speak up safely",
-    text: "Harassment is never tolerated. Use a report tool or tell a moderator — you will be believed.",
-  },
+const CARE_RULES: Array<{ titleKey: TranslationKey; textKey: TranslationKey }> = [
+  { titleKey: "comm.care.r1.title", textKey: "comm.care.r1.text" },
+  { titleKey: "comm.care.r2.title", textKey: "comm.care.r2.text" },
+  { titleKey: "comm.care.r3.title", textKey: "comm.care.r3.text" },
 ];
 
 export default function Community() {
@@ -115,11 +85,11 @@ export default function Community() {
       );
       toast(
         event.registered
-          ? `Registration cancelled for "${event.title}".`
-          : `You're registered for "${event.title}". Sample confirmation saved.`,
+          ? t("comm.toast.cancelled", { title: event.title })
+          : t("comm.toast.registered", { title: event.title }),
       );
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Could not update your registration.", "error");
+      toast(err instanceof Error ? err.message : t("comm.toast.error"), "error");
     } finally {
       setBusyId(null);
     }
@@ -128,16 +98,17 @@ export default function Community() {
   return (
     <>
       <PageHeader
-        eyebrow="HER COMMUNITY"
+        eyebrow={t("page.community.eyebrow")}
         title={
           <>
-            Her community, <em className="font-light italic text-berry">stronger together.</em>
+            {t("page.community.title")}{" "}
+            <em className="font-light italic text-berry">{t("page.community.titleAccent")}</em>
           </>
         }
         subtitle={t("page.community.subtitle")}
         actions={
           <span className="flex items-center gap-2 rounded-full border border-ink/[0.08] bg-paper/70 px-3.5 py-2 text-[11px] font-semibold text-ink-soft">
-            <CalendarDays size={13} className="text-berry" /> {registeredCount} registered
+            <CalendarDays size={13} className="text-berry" /> {t("comm.registeredBadge", { n: registeredCount })}
           </span>
         }
       />
@@ -151,24 +122,23 @@ export default function Community() {
             <div className="relative flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
               <div className="max-w-xl">
                 <p className="flex items-center gap-2 text-[9.5px] font-bold uppercase tracking-[0.22em] text-rose/80">
-                  <Sparkles size={12} /> Her Together · four-month programme
+                  <Sparkles size={12} /> {t("comm.banner.eyebrow")}
                 </p>
                 <h2 className="mt-3 font-display text-[28px] font-light leading-[1.08] text-cream sm:text-[36px]">
-                  From a quiet screen to a{" "}
-                  <em className="italic text-rose">real circle of women.</em>
+                  {t("comm.banner.title")}{" "}
+                  <em className="italic text-rose">{t("comm.banner.titleEm")}</em>
                 </h2>
                 <p className="mt-3 max-w-lg text-[12.5px] leading-relaxed text-cream/55">
-                  Workshops, honest conversations and community projects — designed to turn
-                  digital support into real participation. Registration is free and optional.
+                  {t("comm.banner.desc")}
                 </p>
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {PROGRAMME.map((item) => (
                   <span
-                    key={item.name}
+                    key={item.nameKey}
                     className="rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-1 text-[10px] font-semibold text-cream/80"
                   >
-                    {item.name}
+                    {t(item.nameKey)}
                   </span>
                 ))}
               </div>
@@ -180,8 +150,8 @@ export default function Community() {
             <div className="flex rounded-full border border-ink/[0.08] bg-paper/70 p-0.5">
               {(
                 [
-                  { key: "all", label: `All events · ${events.length}` },
-                  { key: "mine", label: `My registrations · ${registeredCount}` },
+                  { key: "all", label: t("comm.filter.all", { n: events.length }) },
+                  { key: "mine", label: t("comm.filter.mine", { n: registeredCount }) },
                 ] as const
               ).map((option) => (
                 <button
@@ -199,15 +169,15 @@ export default function Community() {
                 </button>
               ))}
             </div>
-            <p className="text-[10.5px] text-ink-soft/70">Sample listings · no payment required</p>
+            <p className="text-[10.5px] text-ink-soft/70">{t("comm.sampleListing")}</p>
           </div>
 
           {error ? (
             <div className="card flex flex-col items-center gap-3 px-6 py-12 text-center">
-              <p className="font-display text-xl">Events couldn't load right now.</p>
+              <p className="font-display text-xl">{t("comm.errorTitle")}</p>
               <p className="max-w-sm text-[12.5px] text-ink-soft">{error}</p>
               <button onClick={load} className="btn btn-primary btn-sm mt-1">
-                <RefreshCw size={13} /> Try again
+                <RefreshCw size={13} /> {t("common.tryAgain")}
               </button>
             </div>
           ) : loading ? (
@@ -222,16 +192,16 @@ export default function Community() {
                 <CalendarDays size={20} />
               </span>
               <p className="mt-3 font-display text-xl">
-                {filter === "mine" ? "No registrations yet." : "No events to show yet."}
+                {filter === "mine" ? t("comm.emptyMineTitle") : t("comm.emptyAllTitle")}
               </p>
               <p className="mt-1 max-w-sm text-[12.5px] leading-relaxed text-ink-soft">
                 {filter === "mine"
-                  ? "Browse the upcoming gatherings and reserve a seat whenever it feels right."
-                  : "New workshops and circles will appear here soon."}
+                  ? t("comm.emptyMineDesc")
+                  : t("comm.emptyAllDesc")}
               </p>
               {filter === "mine" && (
                 <button onClick={() => setFilter("all")} className="btn btn-soft btn-sm mt-4">
-                  Browse all events <ArrowRight size={13} />
+                  {t("comm.browseAll")} <ArrowRight size={13} />
                 </button>
               )}
             </div>
@@ -269,10 +239,10 @@ export default function Community() {
                           <Tag tone="sage">{event.event_type}</Tag>
                           {event.registered && (
                             <Tag tone="berry">
-                              <Check size={10} /> Going
+                              <Check size={10} /> {t("comm.going")}
                             </Tag>
                           )}
-                          {isPast && <Tag tone="neutral">Past</Tag>}
+                          {isPast && <Tag tone="neutral">{t("comm.past")}</Tag>}
                         </div>
                         <h3 className="mt-2 font-display text-[21px] leading-[1.18] text-ink">
                           {event.title}
@@ -304,14 +274,14 @@ export default function Community() {
                       {event.registered ? (
                         <div className="flex items-center gap-2">
                           <span className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-sage-soft py-2.5 text-[11.5px] font-semibold text-sage">
-                            <Check size={14} /> You're registered
+                            <Check size={14} /> {t("comm.registered")}
                           </span>
                           <button
                             onClick={() => toggleRegistration(event)}
                             disabled={busy}
                             className="btn btn-ghost btn-sm"
                           >
-                            {busy ? "…" : "Cancel"}
+                            {busy ? "…" : t("common.cancel")}
                           </button>
                         </div>
                       ) : (
@@ -324,7 +294,7 @@ export default function Community() {
                             <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" />
                           ) : (
                             <>
-                              {isPast ? "Event has passed" : "Register — free seat"}
+                              {isPast ? t("comm.eventPassed") : t("comm.registerSeat")}
                               {!isPast && <ArrowRight size={14} />}
                             </>
                           )}
@@ -339,9 +309,7 @@ export default function Community() {
 
           <p className="mt-4 flex items-start gap-2 rounded-2xl border border-dashed border-ink/[0.12] px-4 py-3 text-[10.5px] leading-relaxed text-ink-soft/85">
             <ShieldCheck size={13} className="mt-0.5 shrink-0 text-sage" />
-            Prototype events are sample listings for demonstration. Registration is saved to your
-            sample account only — no payment is taken and no real venue is booked. Each real
-            campaign would name its organizer, partners and safeguarding plan.
+            {t("comm.notice")}
           </p>
         </div>
 
@@ -350,25 +318,24 @@ export default function Community() {
           <section className="relative overflow-hidden rounded-[24px] bg-gradient-to-br from-sage to-[#45604f] p-5 text-white shadow-soft">
             <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-white/10 blur-2xl" />
             <p className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.2em] text-white/60">
-              <ShieldCheck size={13} /> Community care
+              <ShieldCheck size={13} /> {t("comm.care.eyebrow")}
             </p>
             <h2 className="mt-2 font-display text-[20px] leading-tight">
-              A space that keeps you safe
+              {t("comm.care.title")}
             </h2>
             <div className="mt-3.5 space-y-3">
               {CARE_RULES.map((rule) => (
-                <div key={rule.title} className="flex items-start gap-2.5">
+                <div key={rule.titleKey} className="flex items-start gap-2.5">
                   <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-white/50" />
                   <div>
-                    <p className="text-[11.5px] font-semibold text-white/90">{rule.title}</p>
-                    <p className="mt-0.5 text-[10.5px] leading-relaxed text-white/60">{rule.text}</p>
+                    <p className="text-[11.5px] font-semibold text-white/90">{t(rule.titleKey)}</p>
+                    <p className="mt-0.5 text-[10.5px] leading-relaxed text-white/60">{t(rule.textKey)}</p>
                   </div>
                 </div>
               ))}
             </div>
             <p className="mt-4 border-t border-white/10 pt-3 text-[9px] leading-relaxed text-white/40">
-              Proposed MVP guidelines. Moderation and reporting tools would be tested with real
-              communities before launch.
+              {t("comm.care.footer")}
             </p>
           </section>
         </aside>

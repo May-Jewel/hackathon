@@ -401,3 +401,22 @@
     color: #45654f;
   }
 }
+
+html[lang="my"] {
+  --font-display: "Noto Sans Myanmar", "Fraunces", sans-serif;
+}
+
+html[lang="my"] body {
+  font-family: var(--font-myanmar);
+  line-height: 1.65;
+}
+
+html[lang="my"] .eyebrow {
+  letter-spacing: 0.04em;
+  text-transform: none;
+}
+
+html[lang="my"] .font-display {
+  line-height: 1.35;
+  font-style: normal;
+}

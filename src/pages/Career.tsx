@@ -34,6 +34,7 @@ import {
   INTEREST_OPTIONS,
   SKILL_OPTIONS,
   WORK_TYPE_OPTIONS,
+  descFor,
   labelFor,
 } from "../lib/careerOptions";
 import { cn } from "../lib/format";
@@ -51,10 +52,10 @@ const INTEREST_ICONS = {
 } as const;
 
 const STEPS = [
-  { title: "What draws you", hint: "Interests, not job titles" },
-  { title: "What you carry", hint: "Strengths from every part of life" },
-  { title: "Your chapter", hint: "Experience and education" },
-  { title: "Your rhythm", hint: "How work fits your life" },
+  { titleKey: "career.step1.title" as const, hintKey: "career.step1.hint" as const },
+  { titleKey: "career.step2.title" as const, hintKey: "career.step2.hint" as const },
+  { titleKey: "career.step3.title" as const, hintKey: "career.step3.hint" as const },
+  { titleKey: "career.step4.title" as const, hintKey: "career.step4.hint" as const },
 ];
 
 interface FormState {
@@ -109,7 +110,7 @@ export default function Career() {
       }
       setResult(data.result);
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : "Could not load your career space.");
+      setLoadError(error instanceof Error ? error.message : t("career.loadError"));
     } finally {
       setLoading(false);
     }
@@ -125,7 +126,7 @@ export default function Career() {
         return { ...current, career_interests: current.career_interests.filter((item) => item !== key) };
       }
       if (current.career_interests.length >= 3) {
-        toast("Choose up to three directions — you can change them later.", "info");
+        toast(t("career.maxInterests"), "info");
         return current;
       }
       return { ...current, career_interests: [...current.career_interests, key] };
@@ -138,7 +139,7 @@ export default function Career() {
         return { ...current, skills: current.skills.filter((item) => item !== key) };
       }
       if (current.skills.length >= 4) {
-        toast("Choose up to four strengths — the ones you reach for most.", "info");
+        toast(t("career.maxSkills"), "info");
         return current;
       }
       return { ...current, skills: [...current.skills, key] };
@@ -147,11 +148,11 @@ export default function Career() {
 
   const nextStep = () => {
     if (step === 0 && form.career_interests.length === 0) {
-      toast("Choose at least one direction to begin.", "info");
+      toast(t("career.minInterests"), "info");
       return;
     }
     if (step === 1 && form.skills.length === 0) {
-      toast("Choose at least one strength — caregiving and organising count.", "info");
+      toast(t("career.minSkills"), "info");
       return;
     }
     setStep((current) => Math.min(current + 1, STEPS.length - 1));
@@ -159,7 +160,7 @@ export default function Career() {
 
   const submit = async () => {
     if (!form.preferred_work_type) {
-      toast("Choose the work rhythm that fits your life best.", "info");
+      toast(t("career.needWorkType"), "info");
       return;
     }
     setSubmitting(true);
@@ -174,9 +175,9 @@ export default function Career() {
       setProfile(data.profile);
       setResult(data.result);
       window.scrollTo({ top: 0, behavior: "smooth" });
-      toast("Your roadmap is ready — built around what you already carry.");
+      toast(t("career.toastReady"));
     } catch (error) {
-      toast(error instanceof Error ? error.message : "Could not build your roadmap.", "error");
+      toast(error instanceof Error ? error.message : t("career.toastError"), "error");
     } finally {
       setSubmitting(false);
     }
@@ -191,21 +192,22 @@ export default function Career() {
   return (
     <>
       <PageHeader
-        eyebrow="HER CAREER"
+        eyebrow={t("page.career.eyebrow")}
         title={
           <>
-            Her career, <em className="font-light italic text-berry">on her terms.</em>
+            {t("page.career.title")},{" "}
+            <em className="font-light italic text-berry">{t("page.career.titleAccent")}</em>
           </>
         }
         subtitle={t("page.career.subtitle")}
         actions={
           result ? (
             <button onClick={retake} className="btn btn-ghost btn-md">
-              <RotateCcw size={14} /> Retake assessment
+              <RotateCcw size={14} /> {t("career.retake")}
             </button>
           ) : (
             <span className="flex items-center gap-2 rounded-full border border-ink/[0.08] bg-paper/70 px-3.5 py-2 text-[11px] font-semibold text-ink-soft">
-              <Sparkles size={13} className="text-gold" /> About 3 minutes · private
+              <Sparkles size={13} className="text-gold" /> {t("career.timePill")}
             </span>
           )
         }
@@ -213,10 +215,10 @@ export default function Career() {
 
       {loadError ? (
         <div className="card flex flex-col items-center gap-3 px-6 py-12 text-center">
-          <p className="font-display text-xl">We couldn't open your career space.</p>
+          <p className="font-display text-xl">{t("career.loadErrorTitle")}</p>
           <p className="max-w-sm text-[12.5px] text-ink-soft">{loadError}</p>
           <button onClick={() => void loadProfile()} className="btn btn-primary btn-sm mt-1">
-            <RefreshCw size={13} /> Try again
+            <RefreshCw size={13} /> {t("common.tryAgain")}
           </button>
         </div>
       ) : loading ? (
@@ -275,6 +277,7 @@ function Assessment({
   toggleInterest: (key: string) => void;
   toggleSkill: (key: string) => void;
 }) {
+  const { t, lang } = useLang();
   const progress = ((step + 1) / STEPS.length) * 100;
 
   return (
@@ -286,13 +289,13 @@ function Assessment({
           <div className="pointer-events-none absolute -bottom-24 -left-16 h-48 w-48 rounded-full bg-sage/20 blur-3xl" />
           <div className="relative">
             <p className="text-[9px] font-bold uppercase tracking-[0.24em] text-rose/75">
-              Her career assessment
+              {t("career.rail.eyebrow")}
             </p>
             <h2 className="mt-3 font-display text-[26px] font-light leading-[1.1] text-cream">
-              Start with what already fits you.
+              {t("career.rail.title")}
             </h2>
             <p className="mt-2.5 text-[11.5px] leading-relaxed text-cream/50">
-              There are no right answers, and no score. This is a starting point you can change.
+              {t("career.rail.desc")}
             </p>
 
             <div className="mt-7 space-y-4">
@@ -300,7 +303,7 @@ function Assessment({
                 const complete = index < step;
                 const active = index === step;
                 return (
-                  <div key={item.title} className="flex gap-3">
+                  <div key={t(item.titleKey)} className="flex gap-3">
                     <span
                       className={cn(
                         "grid h-7 w-7 shrink-0 place-items-center rounded-full border text-[10px] font-bold transition",
@@ -320,7 +323,7 @@ function Assessment({
                           active ? "text-cream" : complete ? "text-cream/80" : "text-cream/60",
                         )}
                       >
-                        {item.title}
+                        {t(item.titleKey)}
                       </p>
                       <p
                         className={cn(
@@ -328,7 +331,7 @@ function Assessment({
                           active ? "text-cream/75" : complete ? "text-cream/60" : "text-cream/55",
                         )}
                       >
-                        {item.hint}
+                        {t(item.hintKey)}
                       </p>
                     </div>
                   </div>
@@ -338,10 +341,10 @@ function Assessment({
 
             <div className="mt-8 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-3">
               <p className="flex items-center gap-1.5 text-[9.5px] font-bold uppercase tracking-[0.16em] text-cream/50">
-                <HeartHandshake size={12} className="text-rose" /> A note from HER
+                <HeartHandshake size={12} className="text-rose" /> {t("career.rail.noteEyebrow")}
               </p>
               <p className="mt-1.5 font-display text-[13px] italic leading-relaxed text-cream/70">
-                "A career break is not a blank space. It is experience, in a different shape."
+                {t("career.rail.noteQuote")}
               </p>
             </div>
           </div>
@@ -351,7 +354,7 @@ function Assessment({
         <div className="flex flex-col p-5 sm:p-8">
           <div className="mb-5 flex items-center gap-3">
             <div className="flex-1">
-              <ProgressBar value={progress} height={4} label="Assessment progress" />
+              <ProgressBar value={progress} height={4} label={t("career.progressAria")} />
             </div>
             <span className="text-[10px] font-bold tabular-nums text-ink-soft">
               {step + 1}/{STEPS.length}
@@ -362,9 +365,9 @@ function Assessment({
             {step === 0 && (
               <div className="animate-fade-in">
                 <StepHeading
-                  eyebrow="Step one"
-                  title="What draws you in?"
-                  description="Choose up to three areas that feel interesting — not necessarily what you have studied."
+                  eyebrow={t("career.s1.eyebrow")}
+                  title={t("career.s1.title")}
+                  description={t("career.s1.desc")}
                 />
                 <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
                   {INTEREST_OPTIONS.map((option) => {
@@ -392,9 +395,11 @@ function Assessment({
                           <Icon size={16} strokeWidth={1.8} />
                         </span>
                         <span className="min-w-0">
-                          <span className="block text-[12.5px] font-semibold text-ink">{option.label}</span>
+                          <span className="block text-[12.5px] font-semibold text-ink">
+                            {lang === "my" ? option.labelMy : option.label}
+                          </span>
                           <span className="mt-0.5 block text-[10.5px] leading-snug text-ink-soft">
-                            {option.description}
+                            {lang === "my" ? option.descriptionMy : option.description}
                           </span>
                         </span>
                         {active && <CheckCircle2 size={15} className="ml-auto mt-0.5 shrink-0 text-berry" />}
@@ -408,9 +413,9 @@ function Assessment({
             {step === 1 && (
               <div className="animate-fade-in">
                 <StepHeading
-                  eyebrow="Step two"
-                  title="What do you already carry?"
-                  description="Choose up to four. Caregiving, organising a household and community work are real, valuable skills."
+                  eyebrow={t("career.s2.eyebrow")}
+                  title={t("career.s2.title")}
+                  description={t("career.s2.desc")}
                 />
                 <div className="mt-5 flex flex-wrap gap-2">
                   {SKILL_OPTIONS.map((option) => {
@@ -421,7 +426,7 @@ function Assessment({
                         type="button"
                         onClick={() => toggleSkill(option.key)}
                         aria-pressed={active}
-                        title={option.description}
+                        title={lang === "my" ? option.descriptionMy : option.description}
                         className={cn(
                           "flex items-center gap-2 rounded-full border px-3.5 py-2 text-[11.5px] font-semibold transition-all duration-200",
                           active
@@ -430,14 +435,14 @@ function Assessment({
                         )}
                       >
                         {active ? <Check size={12} /> : <span className="h-1 w-1 rounded-full bg-ink/25" />}
-                        {option.label}
+                        {lang === "my" ? option.labelMy : option.label}
                       </button>
                     );
                   })}
                 </div>
                 <p className="mt-4 flex items-start gap-2 rounded-xl bg-sage-soft/50 px-3.5 py-2.5 text-[10.5px] leading-relaxed text-ink-soft">
                   <Info size={12} className="mt-0.5 shrink-0 text-sage" />
-                  Not sure? Start with the strengths people thank you for. You can add more later.
+                  {t("career.s2.tip")}
                 </p>
               </div>
             )}
@@ -445,14 +450,14 @@ function Assessment({
             {step === 2 && (
               <div className="animate-fade-in">
                 <StepHeading
-                  eyebrow="Step three"
-                  title="Where are you now?"
-                  description="Only share what feels comfortable. You can skip any field."
+                  eyebrow={t("career.s3.eyebrow")}
+                  title={t("career.s3.title")}
+                  description={t("career.s3.desc")}
                 />
                 <div className="mt-5 space-y-4">
                   <div>
                     <label htmlFor="education" className="mb-1.5 block text-[12px] font-semibold text-ink">
-                      Education or training
+                      {t("career.s3.eduLabel")}
                     </label>
                     <div className="relative">
                       <select
@@ -461,10 +466,10 @@ function Assessment({
                         onChange={(event) => setForm((current) => ({ ...current, education: event.target.value }))}
                         className="input appearance-none pr-10"
                       >
-                        <option value="">Select the closest option</option>
+                        <option value="">{t("career.s3.eduSelect")}</option>
                         {EDUCATION_OPTIONS.map((option) => (
-                          <option key={option} value={option}>
-                            {option}
+                          <option key={option.value} value={option.value}>
+                            {lang === "my" ? option.labelMy : option.label}
                           </option>
                         ))}
                       </select>
@@ -480,8 +485,8 @@ function Assessment({
                       htmlFor="experience"
                       className="mb-1.5 block text-[12px] font-semibold text-ink"
                     >
-                      Previous experience, in your own words
-                      <span className="ml-1.5 font-normal text-ink-soft">Optional</span>
+                      {t("career.s3.expLabel")}
+                      <span className="ml-1.5 font-normal text-ink-soft">{t("common.optional")}</span>
                     </label>
                     <textarea
                       id="experience"
@@ -490,7 +495,7 @@ function Assessment({
                       onChange={(event) =>
                         setForm((current) => ({ ...current, previous_experience: event.target.value }))
                       }
-                      placeholder="Paid work, volunteering, study, caregiving — anything you want us to hold in mind."
+                      placeholder={t("career.s3.expPlaceholder")}
                       className="input resize-none text-[12.5px]"
                     />
                   </div>
@@ -499,10 +504,10 @@ function Assessment({
                     <div className="flex items-start justify-between gap-4">
                       <div>
                         <p className="text-[12px] font-semibold text-ink">
-                          Have you taken a career break?
+                          {t("career.s3.breakTitle")}
                         </p>
                         <p className="mt-0.5 text-[10.5px] leading-relaxed text-ink-soft">
-                          For caregiving, pregnancy, health, study or anything else.
+                          {t("career.s3.breakDesc")}
                         </p>
                       </div>
                       <button
@@ -535,7 +540,7 @@ function Assessment({
                           htmlFor="break-reason"
                           className="mb-1.5 block text-[10.5px] font-semibold text-ink-soft"
                         >
-                          What was the main reason? <span className="font-normal">Optional</span>
+                          {t("career.s3.breakReason")} <span className="font-normal">{t("common.optional")}</span>
                         </label>
                         <div className="relative">
                           <select
@@ -546,10 +551,10 @@ function Assessment({
                             }
                             className="input appearance-none bg-paper pr-10 text-[12px]"
                           >
-                            <option value="">Prefer not to say</option>
+                            <option value="">{t("career.s3.preferNot")}</option>
                             {BREAK_REASONS.map((reason) => (
-                              <option key={reason} value={reason}>
-                                {reason}
+                              <option key={reason.value} value={reason.value}>
+                                {lang === "my" ? reason.labelMy : reason.label}
                               </option>
                             ))}
                           </select>
@@ -568,9 +573,9 @@ function Assessment({
             {step === 3 && (
               <div className="animate-fade-in">
                 <StepHeading
-                  eyebrow="Step four"
-                  title="What work rhythm fits your life?"
-                  description="This helps us suggest paths that can meet you where you are — not where someone else thinks you should be."
+                  eyebrow={t("career.s4.eyebrow")}
+                  title={t("career.s4.title")}
+                  description={t("career.s4.desc")}
                 />
                 <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
                   {WORK_TYPE_OPTIONS.map((option) => {
@@ -591,7 +596,9 @@ function Assessment({
                         )}
                       >
                         <span className="flex items-center justify-between">
-                          <span className="text-[12.5px] font-semibold text-ink">{option.label}</span>
+                          <span className="text-[12.5px] font-semibold text-ink">
+                            {lang === "my" ? option.labelMy : option.label}
+                          </span>
                           <span
                             className={cn(
                               "grid h-4 w-4 place-items-center rounded-full border",
@@ -601,7 +608,9 @@ function Assessment({
                             {active && <Check size={9} />}
                           </span>
                         </span>
-                        <span className="mt-1 block text-[10.5px] text-ink-soft">{option.description}</span>
+                        <span className="mt-1 block text-[10.5px] text-ink-soft">
+                          {descFor(WORK_TYPE_OPTIONS, option.key, lang)}
+                        </span>
                       </button>
                     );
                   })}
@@ -609,26 +618,26 @@ function Assessment({
 
                 <div className="mt-5 rounded-2xl border border-ink/[0.07] bg-cream/50 p-4">
                   <p className="text-[9.5px] font-bold uppercase tracking-[0.16em] text-ink-soft/70">
-                    Your starting point
+                    {t("career.s4.summaryTitle")}
                   </p>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {form.career_interests.map((key) => (
                       <Tag key={key} tone="berry">
-                        {labelFor(INTEREST_OPTIONS, key)}
+                        {labelFor(INTEREST_OPTIONS, key, lang)}
                       </Tag>
                     ))}
                     {form.skills.map((key) => (
                       <Tag key={key} tone="sage">
-                        {labelFor(SKILL_OPTIONS, key)}
+                        {labelFor(SKILL_OPTIONS, key, lang)}
                       </Tag>
                     ))}
                     {form.preferred_work_type && (
-                      <Tag tone="gold">{labelFor(WORK_TYPE_OPTIONS, form.preferred_work_type)}</Tag>
+                      <Tag tone="gold">{labelFor(WORK_TYPE_OPTIONS, form.preferred_work_type, lang)}</Tag>
                     )}
                   </div>
                   {form.career_break && (
                     <p className="mt-2.5 text-[10.5px] leading-relaxed text-ink-soft">
-                      We'll build your roadmap around your break — your experience still counts.
+                      {t("career.s4.breakNote")}
                     </p>
                   )}
                 </div>
@@ -643,29 +652,29 @@ function Assessment({
               disabled={step === 0}
               className="btn btn-ghost btn-sm disabled:invisible"
             >
-              <ArrowLeft size={13} /> Back
+              <ArrowLeft size={13} />{t("common.back")}
             </button>
             {step < STEPS.length - 1 ? (
               <button type="button" onClick={onNext} className="btn btn-primary btn-md">
-                Continue <ArrowRight size={14} />
+                {t("common.continue")} <ArrowRight size={14} />
               </button>
             ) : (
               <button onClick={onSubmit} disabled={submitting} className="btn btn-primary btn-md">
                 {submitting ? (
                   <>
                     <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" />
-                    Building your roadmap…
+                    {t("career.building")}
                   </>
                 ) : (
                   <>
-                    Build my roadmap <Sparkles size={14} />
+                    {t("career.buildBtn")} <Sparkles size={14} />
                   </>
                 )}
               </button>
             )}
           </div>
           <p className="mt-3 flex items-center gap-1.5 text-[9.5px] text-ink-soft/60">
-            <Info size={10} /> Guidance, not a guarantee. Requirements vary by employer and location.
+            <Info size={10} /> {t("career.disclaimer")}
           </p>
         </div>
       </div>
@@ -704,6 +713,7 @@ function Results({
   userId: number;
   onRetake: () => void;
 }) {
+  const { t, lang } = useLang();
   const { toast } = useToast();
   const storageKey = `her_roadmap_${userId}_${result.primary.key}`;
   const [done, setDone] = useState<Record<string, boolean>>(() => {
@@ -739,10 +749,10 @@ function Results({
         <div className="relative grid gap-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
           <div>
             <p className="flex items-center gap-2 text-[9.5px] font-bold uppercase tracking-[0.24em] text-rose/80">
-              <Compass size={13} /> Your 90-day direction
+              <Compass size={13} /> {t("career.res.eyebrow")}
             </p>
             <h2 className="mt-3 max-w-2xl font-display text-[32px] font-light leading-[1.08] tracking-[-0.01em] text-cream sm:text-[40px]">
-              Start where you already are.
+              {t("career.res.title")}
             </h2>
             <p className="mt-3 max-w-xl text-[12.5px] leading-relaxed text-cream/55">{result.note}</p>
 
@@ -752,17 +762,17 @@ function Results({
                   key={key}
                   className="rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-1 text-[10px] font-semibold text-cream/80"
                 >
-                  {labelFor(INTEREST_OPTIONS, key)}
+                  {labelFor(INTEREST_OPTIONS, key, lang)}
                 </span>
               ))}
               {profile.preferred_work_type && (
                 <span className="rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-1 text-[10px] font-semibold text-cream/80">
-                  {labelFor(WORK_TYPE_OPTIONS, profile.preferred_work_type)}
+                  {labelFor(WORK_TYPE_OPTIONS, profile.preferred_work_type, lang)}
                 </span>
               )}
               {profile.career_break && (
                 <span className="rounded-full border border-rose/30 bg-rose/15 px-2.5 py-1 text-[10px] font-semibold text-rose">
-                  Returner · experience counts
+                  {t("career.res.returnerTag")}
                 </span>
               )}
             </div>
@@ -771,7 +781,7 @@ function Results({
               onClick={onRetake}
               className="mt-5 inline-flex items-center gap-1.5 text-[10.5px] font-semibold text-cream/50 transition hover:text-cream"
             >
-              <RotateCcw size={11} /> Update my answers
+              <RotateCcw size={11} /> {t("career.res.updateBtn")}
             </button>
           </div>
 
@@ -790,7 +800,7 @@ function Results({
               }
             />
             <div className="lg:text-center">
-              <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-cream/40">Best fit</p>
+              <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-cream/40">{t("career.res.bestFit")}</p>
               <p className="mt-1 max-w-[170px] font-display text-[15px] leading-snug text-cream/90">
                 {primary.title}
               </p>
@@ -803,10 +813,10 @@ function Results({
       <section>
         <div className="mb-3.5 flex items-end justify-between gap-3">
           <div>
-            <p className="eyebrow">Paths that connect with you</p>
-            <h2 className="mt-1 font-display text-[23px] text-ink">Three directions to explore</h2>
+            <p className="eyebrow">{t("career.res.pathsEyebrow")}</p>
+            <h2 className="mt-1 font-display text-[23px] text-ink">{t("career.res.pathsTitle")}</h2>
           </div>
-          <Tag tone="outline">Not a test score</Tag>
+          <Tag tone="outline">{t("career.res.notTest")}</Tag>
         </div>
         <div className="grid gap-4 lg:grid-cols-3">
           {result.matches.map((match, index) => (
@@ -822,8 +832,7 @@ function Results({
             >
               {index === 0 && (
                 <span className="absolute right-4 top-4 chip bg-berry text-white">
-                  <Sparkles size={10} /> Best fit
-                </span>
+                  <Sparkles size={10} />{t("career.res.bestFit")}</span>
               )}
               <div className="flex items-center gap-3">
                 <ScoreRing
@@ -872,22 +881,22 @@ function Results({
           <div className="border-b border-ink/[0.06] p-5 sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <p className="eyebrow">Your next 90 days</p>
+                <p className="eyebrow">{t("career.res.roadmapEyebrow")}</p>
                 <h2 className="mt-1.5 font-display text-[24px] leading-tight text-ink">
-                  A roadmap at your pace
+                  {t("career.res.roadmapTitle")}
                 </h2>
                 <p className="mt-1 text-[11.5px] text-ink-soft">
-                  Tick things off as you go. Progress is saved on this device.
+                  {t("career.res.roadmapDesc")}
                 </p>
               </div>
               <div className="min-w-[130px]">
                 <div className="flex items-baseline justify-between">
-                  <span className="text-[10px] font-semibold text-ink-soft">Progress</span>
+                  <span className="text-[10px] font-semibold text-ink-soft">{t("career.res.progress")}</span>
                   <span className="font-display text-[18px] text-berry">{Math.round(progress)}%</span>
                 </div>
-                <ProgressBar value={progress} height={5} className="mt-1.5" label="Roadmap progress" />
+                <ProgressBar value={progress} height={5} className="mt-1.5" label={t("career.res.progressAria")} />
                 <p className="mt-1 text-right text-[9.5px] text-ink-soft/60">
-                  {completed} of {totalTasks} steps
+                  {t("career.res.stepsOf", { done: completed, total: totalTasks })}
                 </p>
               </div>
             </div>
@@ -947,7 +956,7 @@ function Results({
                 onClick={() => setDone({})}
                 className="mt-5 inline-flex items-center gap-1 text-[10px] font-semibold text-ink-soft/60 transition hover:text-berry"
               >
-                <RotateCcw size={10} /> Reset progress
+                <RotateCcw size={10} /> {t("career.res.reset")}
               </button>
             )}
           </div>
@@ -961,8 +970,8 @@ function Results({
                 <Target size={15} />
               </span>
               <div>
-                <p className="eyebrow">Skills to build</p>
-                <h3 className="font-display text-[18px] leading-tight text-ink">Small next steps</h3>
+                <p className="eyebrow">{t("career.res.gapsEyebrow")}</p>
+                <h3 className="font-display text-[18px] leading-tight text-ink">{t("career.res.gapsTitle")}</h3>
               </div>
             </div>
             <div className="mt-3.5 space-y-2.5">
@@ -985,9 +994,9 @@ function Results({
 
           {/* Resources */}
           <section className="card p-5">
-            <p className="eyebrow">Keep learning</p>
+            <p className="eyebrow">{t("career.res.learnEyebrow")}</p>
             <h3 className="mt-1 font-display text-[18px] leading-tight text-ink">
-              Trusted starting points
+              {t("career.res.learnTitle")}
             </h3>
             <div className="mt-3 space-y-1.5">
               {result.primary.resources.map((resource) => (
@@ -1009,7 +1018,7 @@ function Results({
               ))}
             </div>
             <p className="mt-3 border-t border-ink/[0.06] pt-2.5 text-[9px] leading-relaxed text-ink-soft/60">
-              External learning resources. HER does not endorse or guarantee outcomes.
+              {t("career.res.learnDisclaimer")}
             </p>
           </section>
 
@@ -1017,36 +1026,34 @@ function Results({
             <section className="relative overflow-hidden rounded-[24px] bg-gradient-to-br from-sage to-[#486353] p-5 text-white shadow-soft">
               <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-white/10 blur-2xl" />
               <p className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.2em] text-white/60">
-                <HeartHandshake size={13} /> For returners
+                <HeartHandshake size={13} /> {t("career.res.returnerEyebrow")}
               </p>
-              <h3 className="mt-2 font-display text-[20px] leading-tight">Your break is not a blank space.</h3>
+              <h3 className="mt-2 font-display text-[20px] leading-tight">{t("career.res.returnerTitle")}</h3>
               <p className="mt-2 text-[11px] leading-relaxed text-white/70">
-                Caregiving, health, study and community work build real skills. In your CV, name
-                what you did and what it made possible — not just the job title.
+                {t("career.res.returnerP1")}
               </p>
               <p className="mt-3 rounded-xl bg-white/10 px-3 py-2 text-[10px] leading-relaxed text-white/75">
-                When you are ready, look for employers and programmes that explicitly welcome
-                returners. HER will always link to the original source.
+                {t("career.res.returnerP2")}
               </p>
             </section>
           ) : (
             <section className="rounded-[24px] border border-ink/[0.07] bg-paper/70 p-5">
               <p className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.18em] text-ink-soft/70">
-                <Info size={12} className="text-gold" /> A gentle reminder
+                <Info size={12} className="text-gold" /> {t("career.res.reminderEyebrow")}
               </p>
               <p className="mt-2 font-display text-[15px] italic leading-relaxed text-ink/80">
-                "You do not have to know the whole path. You only need the next honest step."
+                {t("career.res.reminderQuote")}
               </p>
             </section>
           )}
 
           <button
-            onClick={() => toast("Opportunity listings are a planned next step — every listing will link to its original source.", "info")}
+            onClick={() => toast(t("career.res.oppToast"), "info")}
             className="flex w-full items-center gap-2.5 rounded-2xl border border-dashed border-ink/15 px-4 py-3 text-left transition hover:border-berry/30 hover:bg-paper/60"
           >
             <BriefcaseBusiness size={15} className="shrink-0 text-ink-soft/50" />
             <span className="flex-1 text-[10.5px] leading-snug text-ink-soft">
-              Returner-friendly opportunities are coming next — always sourced and linked.
+              {t("career.res.oppText")}
             </span>
             <ArrowRight size={12} className="shrink-0 text-ink-soft/40" />
           </button>

@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { useLang } from "../context/LanguageContext";
 import { api } from "../lib/api";
 import { sameLocalDay } from "../lib/format";
-import { MOOD_UPDATED_EVENT, moodByValue } from "../lib/moods";
+import { MOOD_UPDATED_EVENT, moodByValue, moodLabel } from "../lib/moods";
 import type { MoodCheckin } from "../types";
 import { MoodFlower } from "./MoodFlower";
 
@@ -14,6 +15,7 @@ import { MoodFlower } from "./MoodFlower";
  * name and hover tooltip describe the current state.
  */
 export function TodayMoodFlower() {
+  const { lang, t } = useLang();
   const [latestMood, setLatestMood] = useState<MoodCheckin | null>(null);
 
   useEffect(() => {
@@ -48,8 +50,10 @@ export function TodayMoodFlower() {
   const todayMood = latestMood && sameLocalDay(latestMood.created_at) ? latestMood : null;
   const mood = todayMood ? moodByValue(todayMood.mood_value) : null;
   const label = mood
-    ? `Today's mood flower — feeling ${mood.label.toLowerCase()}. Open Her space`
-    : "Today's mood flower — no check-in yet today. Open Her space to check in";
+    ? t("flower.checkedIn", {
+        mood: lang === "my" ? moodLabel(mood, "my") : mood.label.toLowerCase(),
+      })
+    : t("flower.empty");
 
   return (
     <Link

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { cn } from "../lib/format";
+import { useLang } from "../context/LanguageContext";
+import { cn, formatNum } from "../lib/format";
 
 export function ScoreRing({
   value,
@@ -18,6 +19,7 @@ export function ScoreRing({
   label?: ReactNode;
   caption?: string;
 }) {
+  const { lang } = useLang();
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
   const clamped = Math.max(0, Math.min(100, value));
@@ -45,7 +47,7 @@ export function ScoreRing({
           <div className="font-display text-[30px] leading-none text-ink">
             {label ?? (
               <>
-                {Math.round(clamped)}
+                {formatNum(Math.round(clamped), lang)}
                 <span className="ml-0.5 text-sm text-ink-soft">%</span>
               </>
             )}
@@ -62,7 +64,7 @@ export function ProgressBar({
   color = "#9a3d61",
   className,
   height = 6,
-  label = "Progress",
+  label,
 }: {
   value: number;
   color?: string;
@@ -70,12 +72,13 @@ export function ProgressBar({
   height?: number;
   label?: string;
 }) {
+  const { t } = useLang();
   return (
     <div
       className={cn("w-full overflow-hidden rounded-full bg-ink/[0.07]", className)}
       style={{ height }}
       role="progressbar"
-      aria-label={label}
+      aria-label={label ?? t("career.res.progress")}
       aria-valuenow={Math.round(value)}
       aria-valuemin={0}
       aria-valuemax={100}

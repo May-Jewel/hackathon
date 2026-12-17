@@ -1,3 +1,4 @@
+import { useLang } from "../context/LanguageContext";
 import { cn } from "../lib/format";
 
 export function FlowerMark({
@@ -32,6 +33,7 @@ export function Logo({
   compact?: boolean;
   className?: string;
 }) {
+  const { lang, t } = useLang();
   return (
     <div className={cn("flex items-center gap-3", className)}>
       <span
@@ -56,11 +58,12 @@ export function Logo({
           </div>
           <div
             className={cn(
-              "mt-1.5 text-[9px] uppercase tracking-[0.24em]",
+              "mt-1.5 text-[9px]",
+              lang === "en" && "uppercase tracking-[0.24em]",
               tone === "light" ? "text-ink-soft" : "text-cream/45",
             )}
           >
-            A space of her own
+            {t("app.tagline")}
           </div>
         </div>
       )}

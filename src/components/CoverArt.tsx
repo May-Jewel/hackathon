@@ -7,6 +7,7 @@ import {
   Users,
   type LucideIcon,
 } from "lucide-react";
+import { useLang } from "../context/LanguageContext";
 import { cn } from "../lib/format";
 
 interface Palette {
@@ -15,20 +16,26 @@ interface Palette {
   accent: string;
   icon: LucideIcon;
   word: string;
+  wordMy: string;
 }
 
 const PALETTES: Record<string, Palette> = {
-  Rights: { from: "#3b1b31", to: "#8c3a5c", accent: "#e7a9ba", icon: Scale, word: "Rights" },
-  Careers: { from: "#5c3026", to: "#b06a4b", accent: "#f3c9a9", icon: BriefcaseBusiness, word: "Careers" },
-  Education: { from: "#2d4438", to: "#5e7f69", accent: "#d9e8cd", icon: GraduationCap, word: "Learning" },
-  Health: { from: "#6f3348", to: "#cf819a", accent: "#ffe0e6", icon: HeartPulse, word: "Health" },
-  "Menstrual health": { from: "#6f3348", to: "#cf819a", accent: "#ffe0e6", icon: HeartPulse, word: "Health" },
-  "Mental wellbeing": { from: "#3f3a5e", to: "#8c7bb0", accent: "#e8e1f5", icon: HeartPulse, word: "Wellbeing" },
-  Nutrition: { from: "#4b5030", to: "#8a9455", accent: "#eef0cb", icon: HeartPulse, word: "Nutrition" },
-  "Pregnancy & postpartum": { from: "#7a3d46", to: "#d38b8c", accent: "#ffe4dd", icon: HeartPulse, word: "Care" },
-  "Preventive care": { from: "#2f4b4e", to: "#6c9696", accent: "#d7eeeb", icon: HeartPulse, word: "Prevention" },
-  Community: { from: "#2f4a46", to: "#5f8a80", accent: "#d8ece4", icon: Users, word: "Together" },
-  Global: { from: "#2f2a4c", to: "#6b5c98", accent: "#e3dcf7", icon: Globe2, word: "World" },
+  Rights: { from: "#3b1b31", to: "#8c3a5c", accent: "#e7a9ba", icon: Scale, word: "Rights", wordMy: "အခွင့်အရေး" },
+  Careers: { from: "#5c3026", to: "#b06a4b", accent: "#f3c9a9", icon: BriefcaseBusiness, word: "Careers", wordMy: "အလုပ်အကိုင်" },
+  Education: { from: "#2d4438", to: "#5e7f69", accent: "#d9e8cd", icon: GraduationCap, word: "Learning", wordMy: "သင်ယူမှု" },
+  Health: { from: "#6f3348", to: "#cf819a", accent: "#ffe0e6", icon: HeartPulse, word: "Health", wordMy: "ကျန်းမာရေး" },
+  "Menstrual health": { from: "#6f3348", to: "#cf819a", accent: "#ffe0e6", icon: HeartPulse, word: "Health", wordMy: "ကျန်းမာရေး" },
+  "ရာသီစက်ဝန်း ကျန်းမာရေး": { from: "#6f3348", to: "#cf819a", accent: "#ffe0e6", icon: HeartPulse, word: "Health", wordMy: "ကျန်းမာရေး" },
+  "Mental wellbeing": { from: "#3f3a5e", to: "#8c7bb0", accent: "#e8e1f5", icon: HeartPulse, word: "Wellbeing", wordMy: "စိတ်ကျန်းမာရေး" },
+  "စိတ်ပိုင်းဆိုင်ရာ ကျန်းမာရေး": { from: "#3f3a5e", to: "#8c7bb0", accent: "#e8e1f5", icon: HeartPulse, word: "Wellbeing", wordMy: "စိတ်ကျန်းမာရေး" },
+  Nutrition: { from: "#4b5030", to: "#8a9455", accent: "#eef0cb", icon: HeartPulse, word: "Nutrition", wordMy: "အာဟာရ" },
+  "အာဟာရ": { from: "#4b5030", to: "#8a9455", accent: "#eef0cb", icon: HeartPulse, word: "Nutrition", wordMy: "အာဟာရ" },
+  "Pregnancy & postpartum": { from: "#7a3d46", to: "#d38b8c", accent: "#ffe4dd", icon: HeartPulse, word: "Care", wordMy: "စောင့်ရှောက်မှု" },
+  "ကိုယ်ဝန်ဆောင်နှင့် မီးဖွားပြီးစောင့်ရှောက်မှု": { from: "#7a3d46", to: "#d38b8c", accent: "#ffe4dd", icon: HeartPulse, word: "Care", wordMy: "စောင့်ရှောက်မှု" },
+  "Preventive care": { from: "#2f4b4e", to: "#6c9696", accent: "#d7eeeb", icon: HeartPulse, word: "Prevention", wordMy: "ကြိုတင်ကာကွယ်မှု" },
+  "ကြိုတင်ကာကွယ် စောင့်ရှောက်မှု": { from: "#2f4b4e", to: "#6c9696", accent: "#d7eeeb", icon: HeartPulse, word: "Prevention", wordMy: "ကြိုတင်ကာကွယ်မှု" },
+  Community: { from: "#2f4a46", to: "#5f8a80", accent: "#d8ece4", icon: Users, word: "Together", wordMy: "အတူတကွ" },
+  Global: { from: "#2f2a4c", to: "#6b5c98", accent: "#e3dcf7", icon: Globe2, word: "World", wordMy: "ကမ္ဘာ" },
 };
 
 const FALLBACK: Palette = {
@@ -37,6 +44,7 @@ const FALLBACK: Palette = {
   accent: "#e7a9ba",
   icon: Globe2,
   word: "Her world",
+  wordMy: "သူမ၏ ကမ္ဘာ",
 };
 
 export function CoverArt({
@@ -48,8 +56,10 @@ export function CoverArt({
   className?: string;
   compact?: boolean;
 }) {
+  const { lang } = useLang();
   const palette = PALETTES[category] ?? FALLBACK;
   const Icon = palette.icon;
+  const watermark = lang === "my" ? palette.wordMy : palette.word;
   return (
     <div
       className={cn("relative isolate overflow-hidden", className)}
@@ -93,7 +103,7 @@ export function CoverArt({
           compact ? "bottom-2 left-3 text-2xl" : "bottom-4 left-5 text-5xl",
         )}
       >
-        {palette.word}
+        {watermark}
       </span>
       <span
         className={cn(

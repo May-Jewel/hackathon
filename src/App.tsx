@@ -10,6 +10,7 @@ import {
 import { Shell } from "./components/Shell";
 import { FlowerMark, Logo } from "./components/Logo";
 import { useAuth } from "./context/AuthContext";
+import { useLang } from "./context/LanguageContext";
 import Career from "./pages/Career";
 import Community from "./pages/Community";
 import Dashboard from "./pages/Dashboard";
@@ -26,6 +27,7 @@ function ScrollToTop() {
 }
 
 function Splash() {
+  const { t } = useLang();
   return (
     <div className="relative grid min-h-dvh place-items-center overflow-hidden bg-plum text-cream">
       <div className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-berry/40 blur-[100px]" />
@@ -36,7 +38,7 @@ function Splash() {
           <Logo tone="dark" />
         </div>
         <p className="mt-5 text-[10px] uppercase tracking-[0.24em] text-cream/40">
-          Opening your space…
+          {t("app.splash")}
         </p>
       </div>
     </div>

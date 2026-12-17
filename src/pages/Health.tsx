@@ -50,16 +50,17 @@ export default function Health() {
   return (
     <>
       <PageHeader
-        eyebrow="HER HEALTH"
+        eyebrow={t("page.health.eyebrow")}
         title={
           <>
-            Her health, <em className="font-light italic text-berry">clearly explained.</em>
+            {t("page.health.title")}{" "}
+            <em className="font-light italic text-berry">{t("page.health.titleAccent")}</em>
           </>
         }
         subtitle={t("page.health.subtitle")}
         actions={
           <span className="flex items-center gap-2 rounded-full border border-gold/25 bg-gold-soft/60 px-3.5 py-2 text-[11px] font-semibold text-[#77571f]">
-            <ShieldCheck size={13} /> Education, not diagnosis
+            <ShieldCheck size={13} /> {t("health.badge")}
           </span>
         }
       />
@@ -67,9 +68,9 @@ export default function Health() {
       {/* Health library */}
       <section>
         <SectionHeading
-          eyebrow="Her health library"
-          title="Reviewed reads, in plain language"
-          description="Choose a topic. Each piece tells you who reviewed it, when, and where the source material comes from."
+          eyebrow={t("health.lib.eyebrow")}
+          title={t("health.lib.title")}
+          description={t("health.lib.desc")}
           action={
             <div className="no-scrollbar hidden max-w-full gap-1.5 overflow-x-auto md:flex">
               {categories.map((item) => (
@@ -84,7 +85,7 @@ export default function Health() {
                       : "border-ink/10 bg-paper/70 text-ink-soft hover:border-ink/25 hover:text-ink",
                   )}
                 >
-                  {item}
+                  {item === "All" ? t("common.all") : item}
                 </button>
               ))}
             </div>
@@ -104,17 +105,17 @@ export default function Health() {
                   : "border-ink/10 bg-paper/70 text-ink-soft",
               )}
             >
-              {item}
+              {item === "All" ? t("common.all") : item}
             </button>
           ))}
         </div>
 
         {articlesError ? (
           <div className="card mt-5 flex flex-col items-center gap-3 px-6 py-12 text-center">
-            <p className="font-display text-xl">The health library couldn't load.</p>
+            <p className="font-display text-xl">{t("health.loadError")}</p>
             <p className="max-w-sm text-[12.5px] text-ink-soft">{articlesError}</p>
             <button onClick={loadArticles} className="btn btn-primary btn-sm mt-1">
-              <RefreshCw size={13} /> Try again
+              <RefreshCw size={13} /> {t("common.tryAgain")}
             </button>
           </div>
         ) : articlesLoading ? (
@@ -137,13 +138,13 @@ export default function Health() {
                   className="block w-full text-left"
                 >
                   <CoverArt category={article.category} className="h-[128px] w-full" compact />
-                  <span className="sr-only">Read {article.title}</span>
+                  <span className="sr-only">{t("health.readSr", { title: article.title })}</span>
                 </button>
                 <div className="flex flex-1 flex-col p-5">
                   <div className="flex items-center justify-between gap-2">
                     <Tag tone="sage">{article.category}</Tag>
                     <span className="flex items-center gap-1 text-[10px] text-ink-soft/70">
-                      <Clock3 size={11} /> {article.read_minutes} min read
+                      <Clock3 size={11} /> {t("health.minRead", { min: article.read_minutes })}
                     </span>
                   </div>
                   <h3 className="mt-3 font-display text-[20px] leading-[1.2] text-ink transition-colors group-hover:text-sage">
@@ -155,14 +156,14 @@ export default function Health() {
                   <div className="mt-auto pt-4">
                     <div className="flex items-center gap-1.5 border-t border-ink/[0.06] pt-3 text-[10px] text-ink-soft/75">
                       <ShieldCheck size={11} className="shrink-0 text-sage" />
-                      <span className="truncate">Reviewed {formatDate(article.last_reviewed_at)}</span>
+                      <span className="truncate">{t("health.reviewed", { date: formatDate(article.last_reviewed_at) })}</span>
                     </div>
                     <button
                       type="button"
                       onClick={() => setReading(article)}
                       className="btn btn-soft btn-sm mt-3 w-full"
                     >
-                      <BookOpen size={13} /> Read article
+                      <BookOpen size={13} /> {t("health.readBtn")}
                     </button>
                   </div>
                 </div>
@@ -173,9 +174,7 @@ export default function Health() {
 
         <p className="mt-4 flex items-start gap-2 rounded-2xl border border-dashed border-ink/[0.12] px-4 py-3 text-[10.5px] leading-relaxed text-ink-soft/85">
           <ShieldCheck size={13} className="mt-0.5 shrink-0 text-sage" />
-          Prototype notice: these articles are educational samples awaiting qualified clinical
-          review before launch. They are not medical advice. For personal concerns, speak with a
-          qualified health professional.
+          {t("health.notice")}
         </p>
       </section>
 
@@ -184,7 +183,7 @@ export default function Health() {
         open={Boolean(reading)}
         onClose={() => setReading(null)}
         title={reading?.title ?? ""}
-        subtitle={reading ? `${reading.category} · ${reading.read_minutes} min read` : undefined}
+        subtitle={reading ? `${reading.category} · ${t("health.minRead", { min: reading.read_minutes })}` : undefined}
       >
         {reading && (
           <article>
@@ -196,9 +195,8 @@ export default function Health() {
             <div className="mt-5 flex items-start gap-2.5 rounded-2xl bg-sage-soft/60 px-4 py-3">
               <ShieldCheck size={15} className="mt-0.5 shrink-0 text-sage" />
               <p className="text-[11px] leading-relaxed text-ink-soft">
-                <span className="font-semibold text-ink">Educational information only.</span> This
-                article does not diagnose or treat any condition and does not replace advice from
-                a qualified health professional who knows your situation.
+                <span className="font-semibold text-ink">{t("health.modal.eduBold")}</span>{" "}
+                {t("health.modal.eduText")}
               </p>
             </div>
 
@@ -211,13 +209,13 @@ export default function Health() {
             <div className="mt-6 grid gap-2 rounded-2xl border border-ink/[0.07] bg-cream/50 p-4 text-[11px] sm:grid-cols-2">
               <div>
                 <p className="text-[9px] font-bold uppercase tracking-[0.16em] text-ink-soft/60">
-                  Reviewer
+                  {t("health.modal.reviewer")}
                 </p>
                 <p className="mt-1 font-semibold text-ink">{reading.reviewer}</p>
               </div>
               <div>
                 <p className="text-[9px] font-bold uppercase tracking-[0.16em] text-ink-soft/60">
-                  Last reviewed
+                  {t("health.modal.lastReviewed")}
                 </p>
                 <p className="mt-1 font-semibold text-ink">{formatDate(reading.last_reviewed_at)}</p>
               </div>
@@ -230,10 +228,10 @@ export default function Health() {
                 rel="noopener noreferrer"
                 className="btn btn-ghost btn-sm"
               >
-                <ExternalLink size={13} /> View source material <ArrowUpRight size={13} />
+                <ExternalLink size={13} /> {t("health.modal.source")} <ArrowUpRight size={13} />
               </a>
               <button onClick={() => setReading(null)} className="btn btn-primary btn-sm">
-                Close article
+                {t("health.modal.close")}
               </button>
             </div>
           </article>
