@@ -6,7 +6,6 @@ import {
   ChevronDown,
   Flower2,
   HeartHandshake,
-  Info,
   Lock,
   RefreshCw,
   Send,
@@ -606,9 +605,6 @@ function JournalSection({
             {t("emotions.noAudience")}
           </p>
         </div>
-        <Tag tone="sage">
-          <Lock size={11} /> {t("emotions.encrypted")}
-        </Tag>
       </div>
 
       <form onSubmit={submit} className="p-5 sm:p-6">
@@ -853,7 +849,6 @@ function Companion({ userName }: { userName: string }) {
                   AI
                 </span>
               </div>
-              <p className="mt-1 text-[10.5px] text-ink-soft">{t("emotions.optionalHint")}</p>
             </div>
           </div>
           <button
@@ -869,12 +864,7 @@ function Companion({ userName }: { userName: string }) {
           </button>
         </div>
 
-        <div className="mt-3 flex items-start gap-2 rounded-xl bg-gold-soft/50 px-3 py-2.5">
-          <Info size={12} className="mt-0.5 shrink-0 text-[#8a6a2f]" />
-          <p className="text-[10px] leading-relaxed text-[#6e5730]">
-            {t("emotions.chat.notTherapistLong")}
-          </p>
-        </div>
+
       </div>
 
       <div ref={scrollRef} className="max-h-[330px] min-h-[220px] space-y-3 overflow-y-auto bg-cream/30 px-4 py-4">

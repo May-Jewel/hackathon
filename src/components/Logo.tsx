@@ -1,4 +1,3 @@
-import { useLang } from "../context/LanguageContext";
 import { cn } from "../lib/format";
 
 export function FlowerMark({
@@ -25,7 +24,6 @@ export function FlowerMark({
 }
 
 export function Logo({
-  tone = "light",
   compact = false,
   className,
 }: {
@@ -33,40 +31,15 @@ export function Logo({
   compact?: boolean;
   className?: string;
 }) {
-  const { lang, t } = useLang();
   return (
-    <div className={cn("flex items-center gap-3", className)}>
-      <span
-        className={cn(
-          "relative grid h-11 w-11 shrink-0 place-items-center rounded-full",
-          tone === "light"
-            ? "bg-gradient-to-br from-rose via-berry to-plum text-cream shadow-berry"
-            : "bg-white/10 text-blush ring-1 ring-white/20",
-        )}
-      >
-        <FlowerMark className="h-7 w-7" />
-      </span>
-      {!compact && (
-        <div className="leading-none">
-          <div
-            className={cn(
-              "font-display text-[26px] tracking-[0.16em]",
-              tone === "light" ? "text-ink" : "text-cream",
-            )}
-          >
-            HER
-          </div>
-          <div
-            className={cn(
-              "mt-1.5 text-[9px]",
-              lang === "en" && "uppercase tracking-[0.24em]",
-              tone === "light" ? "text-ink-soft" : "text-cream/45",
-            )}
-          >
-            {t("app.tagline")}
-          </div>
-        </div>
+    <img
+      src="/test.png"
+      alt="Halcyon"
+      className={cn(
+        "block h-12 max-w-full object-contain",
+        compact && "h-9",
+        className,
       )}
-    </div>
+    />
   );
 }

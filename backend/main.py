@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import sqlite3
 import urllib.error
 import urllib.request
@@ -509,6 +510,172 @@ def _profile_payload(row: sqlite3.Row) -> dict:
     }
 
 
+CAREER_SUGGESTION_SYSTEM_PROMPT = (
+    "You are a practical career guidance assistant in a women's wellbeing app. Give warm, "
+    "realistic, non-judgmental next steps. Never invent employers, salaries, qualifications, "
+    "links or job openings, and never promise outcomes. Treat caregiving, community and study "
+    "experience as real experience. Return ONLY a JSON array of objects with exactly two string "
+    'fields: "title" and "detail". No markdown or commentary.'
+)
+CAREER_SUGGESTION_SYSTEM_PROMPT_MY = (
+    "You are a practical career guidance assistant in a women's wellbeing app. Write every title "
+    "and detail in natural Burmese. Give warm, realistic, non-judgmental next steps. Never invent "
+    "employers, salaries, qualifications, links or job openings, and never promise outcomes. Treat "
+    "caregiving, community and study experience as real experience. Return ONLY a JSON array of "
+    'objects with exactly two string fields: "title" and "detail". No markdown or commentary.'
+)
+
+_SUGGESTION_CACHE: dict[tuple[int, str, str], dict] = {}
+
+
+def _parse_suggestions(raw: str) -> list[dict]:
+    text = raw.strip()
+    text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"\s*```$", "", text)
+    start, end = text.find("["), text.rfind("]")
+    if start < 0 or end <= start:
+        return []
+    try:
+        data = json.loads(text[start : end + 1])
+    except (ValueError, TypeError):
+        return []
+    if not isinstance(data, list):
+        return []
+
+    parsed: list[dict] = []
+    seen: set[str] = set()
+    for item in data:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("title") or "").strip()
+        detail = str(item.get("detail") or item.get("description") or "").strip()
+        key = title.casefold()
+        if title and detail and key not in seen:
+            parsed.append({"title": title[:120], "detail": detail[:400]})
+            seen.add(key)
+        if len(parsed) == 6:
+            break
+    return parsed
+
+
+def _local_career_suggestions(result: dict, profile: dict, lang: str) -> list[dict]:
+    """Offline ideas when the model is unavailable, still tied to the answers."""
+    resource = (result["primary"]["resources"] or [{}])[0].get("title", "")
+    focus = next((gap["skill"] for gap in result.get("gaps", [])), "")
+    if lang == "my":
+        items = [
+            ("သင့်ရွေးချယ်ထားသော လမ်းကြောင်း သုံးခုကို တစ်နေ့စီ ပြန်ဖတ်ပါ", "ဘယ်အရာက စိတ်ဝင်စားစရာ အရင်းဆုံးလဲဆိုတာ မှတ်ထားပါ။ အဖြေပြောင်းရင် လမ်းညွှန်လည်း ပြောင်းနိုင်ပါတယ်။"),
+        ]
+        if resource:
+            items.append((f"{resource} ထဲက နမူနာတစ်ခုကို လေ့ကျင့်ပါ", "အပြီးလုပ်ဖို့ မလိုပါ။ နားလည်မှုတစ်ခု ရပြီးဆိုရင် လုံလောက်ပါပြီ။"))
+        if focus:
+            items.append((f"{focus} ကို မိနစ် ၃၀ လေ့ကျင့်ပါ", "အိမ်မှုကိစ္စ သို့မဟုတ် ရပ်ရွာအလုပ်ထဲမှာပင် လေ့ကျင့်နိုင်ပါသည်။"))
+        items.append(("ယုံကြည်ရသူတစ်ဦးနှင့် သင့်အစီအစဉ်ကို ဆွေးနွေးပါ", "တခြားသူရဲ့ မြင်ကွင်းက သင်မမြင်ထားသော တံခါးကို ဖွင့်ပေးနိုင်ပါသည်။"))
+        return [{"title": title, "detail": detail} for title, detail in items[:5]]
+
+    items = [
+        ("Re-read your three paths", "Notice which one still feels interesting. If your answers change, this roadmap changes with them."),
+    ]
+    if resource:
+        items.append((f"Try one exercise from {resource}", "You do not have to finish it. Understanding one idea is enough for today."))
+    if focus:
+        items.append((f"Practise {focus} for 30 minutes", "It can be at home, in community work or in a paid role — all experience counts."))
+    items.append(("Talk through your plan with someone you trust", "A different view can open a door you had not noticed yet."))
+    return [{"title": title, "detail": detail} for title, detail in items[:5]]
+
+
+def _career_suggestions(result: dict, profile: dict, lang: str, exclude: list[str] | None = None) -> list[dict]:
+    """Use the chat's Groq model to add tailored next steps to the roadmap."""
+    avoid = list(exclude or []) + [idea["title"] for idea in result.get("suggestions", [])]
+    summary = {
+        "interests": [career._label_interest(key, lang) for key in profile["career_interests"]],
+        "strengths": [career._label_skill(key, lang) for key in profile["skills"]],
+        "work_rhythm": (
+            career._label_work_type(profile["preferred_work_type"], lang)
+            if profile["preferred_work_type"]
+            else ""
+        ),
+        "education": (profile["education"] or "")[:200],
+        "experience": (profile["previous_experience"] or "")[:400],
+        "career_break": bool(profile["career_break"]),
+        "break_reason": (profile["break_reason"] or "")[:200],
+        "best_fit": result["primary"]["title"],
+        "other_paths": [match["title"] for match in result["matches"]],
+        "roadmap_tasks": [task for phase in result["roadmap"] for task in phase["tasks"]],
+        "already_suggested": avoid[:20],
+    }
+    instruction = (
+        "Suggest 4 to 6 NEW concrete next steps that complement the roadmap. Do not repeat the "
+        "roadmap tasks or anything in 'already_suggested'. Tailor them to this person's interests, "
+        "strengths, work rhythm and experience. Keep each detail to at most two sentences."
+        if lang == "en"
+        else "လမ်းညွှန်ထဲမှာ ရှိပြီးသား အဆင့်များနှင့် 'already_suggested' စာရင်းထဲက အကြံပြုချက်များကို မထပ်ဘဲ နောက်ထပ် လက်တွေ့လုပ်နိုင်သော အကြံပြုချက် ၄ မှ ၆ ခု ပေးပါ။ သူမ၏ စိတ်ဝင်စားမှု၊ အားသာချက်၊ အလုပ်ပုံစံနှင့် အတွေ့အကြုံတို့နှင့် ကိုက်ညီအောင် ပြုလုပ်ပါ။ အကြောင်းအရာတစ်ခုလျှင် စာကြောင်း ၂ ကြောင်းထက် မပိုပါစေ။"
+    )
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                CAREER_SUGGESTION_SYSTEM_PROMPT_MY if lang == "my" else CAREER_SUGGESTION_SYSTEM_PROMPT
+            ),
+        },
+        {
+            "role": "user",
+            "content": f"{instruction}\n\nProfile and current roadmap:\n{json.dumps(summary, ensure_ascii=False)[:5000]}",
+        },
+    ]
+    raw = _groq_request(messages, lang, max_tokens=900, temperature=0.5, strict=False)
+    return _parse_suggestions(raw) if raw else []
+
+
+def _career_suggestions_for(
+    user_id: int, profile: dict, result: dict, lang: str, fresh: bool = False
+) -> dict:
+    """Cache ideas per assessment so a retake automatically starts a new set."""
+    cache_key = (user_id, profile["updated_at"], lang)
+    if len(_SUGGESTION_CACHE) > 100:
+        _SUGGESTION_CACHE.clear()
+    entry = _SUGGESTION_CACHE.setdefault(
+        cache_key, {"items": [], "source": "local", "used_ai": False}
+    )
+
+    if fresh or not entry["items"]:
+        known = {item["title"].casefold() for item in entry["items"]}
+        batch = _career_suggestions(result, profile, lang, list(known))
+        if batch:
+            entry["used_ai"] = True
+        else:
+            batch = _local_career_suggestions(result, profile, lang)
+        for item in batch:
+            title_key = item["title"].casefold()
+            if title_key not in known:
+                entry["items"].append(item)
+                known.add(title_key)
+        entry["source"] = "ai" if entry["used_ai"] else "local"
+
+    return {"suggestions": entry["items"][:12], "source": entry["source"]}
+
+
+@app.get("/api/career/suggestions")
+def career_suggestions(
+    fresh: bool = False,
+    lang: str = Depends(req_lang),
+    user: sqlite3.Row = Depends(current_user),
+    conn: sqlite3.Connection = Depends(db),
+) -> dict:
+    row = conn.execute("SELECT * FROM career_profiles WHERE user_id = ?", (user["id"],)).fetchone()
+    if not row:
+        return {"suggestions": [], "source": "local"}
+    profile = _profile_payload(row)
+    result = career.evaluate(
+        profile["career_interests"],
+        profile["skills"],
+        profile["preferred_work_type"],
+        profile["career_break"],
+        lang=lang,
+    )
+    return _career_suggestions_for(user["id"], profile, result, lang, fresh=fresh)
+
+
 @app.get("/api/career/profile")
 def get_career_profile(
     lang: str = Depends(req_lang),
@@ -756,32 +923,30 @@ def _extract_groq_error(raw_body: str) -> str:
     return raw_body.strip()[:200] or "Unknown Groq API error"
 
 
-def _groq_reply(message: str, history: list[dict], lang: str = "en") -> Optional[str]:
+def _groq_request(
+    messages: list[dict[str, str]],
+    lang: str = "en",
+    max_tokens: int = 600,
+    temperature: float = 0.7,
+    strict: bool = True,
+) -> Optional[str]:
+    """Call the same Groq model/API used by the chat companion.
+
+    `strict=False` lets non-chat callers fall back to local content when the
+    model is unavailable instead of failing the request.
+    """
     _load_env()
     api_key = os.environ.get("GROQ_API_KEY", "").strip()
     if not api_key or api_key == "gsk_your_key_here":
         return None
 
     model = os.environ.get("GROQ_MODEL", DEFAULT_GROQ_MODEL).strip() or DEFAULT_GROQ_MODEL
-    system_prompt = COMPANION_SYSTEM_PROMPT_MY if lang == "my" else COMPANION_SYSTEM_PROMPT
-    messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt}]
-
-    for item in history[-8:]:
-        role = item.get("role") if isinstance(item, dict) else None
-        content = item.get("content") if isinstance(item, dict) else None
-        if role in {"user", "assistant"} and isinstance(content, str) and content.strip():
-            messages.append({"role": role, "content": content.strip()[:2000]})
-
-    # Emotions.tsx appends the new user message to history; only append if missing.
-    if not messages or messages[-1] != {"role": "user", "content": message}:
-        messages.append({"role": "user", "content": message})
-
     payload = json.dumps(
         {
             "model": model,
             "messages": messages,
-            "temperature": 0.7,
-            "max_tokens": 600,
+            "temperature": temperature,
+            "max_tokens": max_tokens,
         }
     ).encode("utf-8")
 
@@ -805,16 +970,37 @@ def _groq_reply(message: str, history: list[dict], lang: str = "en") -> Optional
         raw_body = err.read().decode("utf-8", errors="replace")
         detail = _extract_groq_error(raw_body)
         logger.error("Groq API returned HTTP %s: %s", err.code, detail)
-        raise HTTPException(status_code=502, detail=f"Groq API error ({err.code}): {detail}") from err
+        if strict:
+            raise HTTPException(status_code=502, detail=f"Groq API error ({err.code}): {detail}") from err
+        return None
     except (urllib.error.URLError, TimeoutError) as err:
         logger.error("Could not reach Groq API (%s)", type(err).__name__)
-        raise HTTPException(
-            status_code=502,
-            detail=_err(lang, "Could not reach Groq API. Check your network connection and try again."),
-        ) from err
-    except (KeyError, IndexError, ValueError, TypeError) as err:
-        logger.warning("Unexpected Groq response (%s); falling back to local companion reply.", type(err).__name__)
+        if strict:
+            raise HTTPException(
+                status_code=502,
+                detail=_err(lang, "Could not reach Groq API. Check your network connection and try again."),
+            ) from err
         return None
+    except (KeyError, IndexError, ValueError, TypeError) as err:
+        logger.warning("Unexpected Groq response (%s); falling back to local content.", type(err).__name__)
+        return None
+
+
+def _groq_reply(message: str, history: list[dict], lang: str = "en") -> Optional[str]:
+    system_prompt = COMPANION_SYSTEM_PROMPT_MY if lang == "my" else COMPANION_SYSTEM_PROMPT
+    messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt}]
+
+    for item in history[-8:]:
+        role = item.get("role") if isinstance(item, dict) else None
+        content = item.get("content") if isinstance(item, dict) else None
+        if role in {"user", "assistant"} and isinstance(content, str) and content.strip():
+            messages.append({"role": role, "content": content.strip()[:2000]})
+
+    # Emotions.tsx appends the new user message to history; only append if missing.
+    if not messages or messages[-1] != {"role": "user", "content": message}:
+        messages.append({"role": "user", "content": message})
+
+    return _groq_request(messages, lang)
 
 
 def companion_reply(message: str, history: Optional[list[dict]] = None, lang: str = "en") -> dict:

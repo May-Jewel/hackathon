@@ -15,8 +15,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useLang } from "../context/LanguageContext";
-import { useToast } from "../context/ToastContext";
-import { cn, formatNum, initials, todayLabel } from "../lib/format";
+import { cn, initials, todayLabel } from "../lib/format";
 import { Logo } from "./Logo";
 
 const NAV = [
@@ -24,7 +23,7 @@ const NAV = [
     to: "/dashboard",
     icon: Newspaper,
     key: "nav.dashboard" as const,
-    shortKey: "nav.short.world" as const,
+    shortKey: "nav.short.dashboard" as const,
     match: "/dashboard",
   },
   {
@@ -118,13 +117,7 @@ function NavItems({ onNavigate }: { onNavigate?: () => void }) {
 
 function Sidebar() {
   const { user, logout } = useAuth();
-  const { lang, t } = useLang();
-  const { toast } = useToast();
-
-  const trialDays = user?.membership?.expires_at
-    ? Math.max(0, Math.ceil((new Date(user.membership.expires_at).getTime() - Date.now()) / 86400000))
-    : null;
-  const isPlus = user?.plan === "plus";
+  const { t } = useLang();
 
   return (
     <aside className="fixed inset-y-0 left-0 z-40 hidden w-[272px] flex-col overflow-hidden bg-plum px-5 pb-5 pt-6 lg:flex">
@@ -142,31 +135,7 @@ function Sidebar() {
       </div>
 
       <div className="relative mt-auto pt-6">
-        <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-white/[0.09] to-white/[0.02] p-4">
-          <div className="pointer-events-none absolute -right-8 -top-10 h-24 w-24 rounded-full bg-rose/25 blur-2xl" />
-          <div className="relative">
-            <div className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.2em] text-gold">
-              <Sparkles size={11} />
-              HER Plus
-            </div>
-            <p className="mt-2 font-display text-[17px] leading-tight text-cream">
-              {isPlus ? t("shell.plus.headingActive") : t("shell.plus.headingFree")}
-            </p>
-            <p className="mt-1.5 text-[10.5px] leading-relaxed text-cream/45">
-              {isPlus && trialDays !== null
-                ? t("shell.plus.descActive", { days: formatNum(trialDays, lang) })
-                : t("shell.plus.descFree")}
-            </p>
-            <button
-              onClick={() => toast(t("shell.plus.toast"), "info")}
-              className="mt-3 w-full rounded-full bg-cream/95 py-2 text-[10.5px] font-bold text-plum transition hover:bg-white"
-            >
-              {t("shell.plus.cta")}
-            </button>
-          </div>
-        </div>
-
-        <div className="mt-4 flex items-center gap-2.5 rounded-xl px-1 py-1">
+        <div className="flex items-center gap-2.5 rounded-xl px-1 py-1">
           <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-gradient-to-br from-rose to-berry text-[11px] font-bold text-white">
             {user ? initials(user.display_name) : "H"}
           </div>
@@ -200,9 +169,6 @@ function Topbar() {
   const alertsRef = useClickOutside(() => setAlertsOpen(false));
 
   const current = NAV.find((item) => location.pathname.startsWith(item.match));
-  const trialDays = user?.membership?.expires_at
-    ? Math.max(0, Math.ceil((new Date(user.membership.expires_at).getTime() - Date.now()) / 86400000))
-    : null;
 
   const onSearch = (event: FormEvent) => {
     event.preventDefault();
@@ -219,7 +185,7 @@ function Topbar() {
         </div>
         <div className="hidden lg:block">
           <p className="text-[9.5px] font-bold uppercase tracking-[0.22em] text-ink-soft/70">
-            {current ? t(current.key) : "HER"}
+            {current ? t(current.key) : "Halcyon"}
           </p>
           <p className="mt-0.5 text-[12.5px] text-ink-soft">{todayLabel(lang)}</p>
         </div>
@@ -269,24 +235,20 @@ function Topbar() {
                       <Sparkles size={13} />
                     </span>
                     <div>
-                      <p className="text-[12px] font-semibold">
-                        {trialDays !== null && trialDays > 0
-                          ? t("shell.alerts.trialLeft", { days: formatNum(trialDays, lang) })
-                          : t("shell.alerts.trialEnded")}
-                      </p>
+                      <p className="text-[12px] font-semibold">{t("shell.alerts.note1.title")}</p>
                       <p className="mt-0.5 text-[11px] leading-relaxed text-ink-soft">
-                        {t("shell.alerts.trialNote")}
+                        {t("shell.alerts.note1.desc")}
                       </p>
                     </div>
                   </div>
                   <div className="flex gap-3 px-4 py-3">
                     <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-sage-soft text-sage">
-                      <HeartPulse size={13} />
+                      <Flower2 size={13} />
                     </span>
                     <div>
-                      <p className="text-[12px] font-semibold">{t("shell.alerts.wellnessTitle")}</p>
+                      <p className="text-[12px] font-semibold">{t("shell.alerts.note2.title")}</p>
                       <p className="mt-0.5 text-[11px] leading-relaxed text-ink-soft">
-                        {t("shell.alerts.wellnessDesc")}
+                        {t("shell.alerts.note2.desc")}
                       </p>
                     </div>
                   </div>

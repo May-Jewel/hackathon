@@ -139,6 +139,16 @@ export interface CareerResult {
   primary: CareerPrimary;
 }
 
+export interface CareerSuggestion {
+  title: string;
+  detail: string;
+}
+
+export interface CareerSuggestionsResponse {
+  suggestions: CareerSuggestion[];
+  source: "ai" | "local";
+}
+
 export interface CareerResponse {
   profile: CareerProfile | null;
   result: CareerResult | null;

@@ -60,8 +60,8 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
     if ((error as Error).name === "AbortError") throw error;
     throw new ApiError(
       lang === "my"
-        ? "ယခုအချိန်တွင် HER ဝန်ဆောင်မှုနှင့် ချိတ်ဆက်၍မရပါ။ API ဖွင့်ထားခြင်း ရှိမရှိ စစ်ဆေးပြီး ထပ်မံကြိုးစားပါ။"
-        : "We can't reach the HER service right now. Check that the API is running and try again.",
+        ? "ယခုအချိန်တွင် ဝန်ဆောင်မှုနှင့် ချိတ်ဆက်၍မရပါ။ API ဖွင့်ထားခြင်း ရှိမရှိ စစ်ဆေးပြီး ထပ်မံကြိုးစားပါ။"
+        : "We can't reach the service right now. Check that the API is running and try again.",
       0,
     );
   }

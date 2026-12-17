@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -38,7 +46,13 @@ import {
   labelFor,
 } from "../lib/careerOptions";
 import { cn } from "../lib/format";
-import type { CareerProfile, CareerResponse, CareerResult } from "../types";
+import type {
+  CareerProfile,
+  CareerResponse,
+  CareerResult,
+  CareerSuggestion,
+  CareerSuggestionsResponse,
+} from "../types";
 
 const INTEREST_ICONS = {
   technology: Cpu,
@@ -77,6 +91,15 @@ const EMPTY_FORM: FormState = {
   career_break: false,
   break_reason: "",
 };
+
+function readRoadmapProgress(storageKey: string): Record<string, boolean> {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(storageKey) ?? "{}") as Record<string, boolean>;
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
 
 export default function Career() {
   const { user } = useAuth();
@@ -715,14 +738,19 @@ function Results({
 }) {
   const { t, lang } = useLang();
   const { toast } = useToast();
-  const storageKey = `her_roadmap_${userId}_${result.primary.key}`;
-  const [done, setDone] = useState<Record<string, boolean>>(() => {
-    try {
-      return JSON.parse(localStorage.getItem(storageKey) ?? "{}") as Record<string, boolean>;
-    } catch {
-      return {};
-    }
-  });
+  // Progress belongs to one assessment, not just one career label. A retake gets a fresh roadmap.
+  const assessmentId = profile.updated_at || result.primary.key;
+  const storageKey = `her_roadmap_${userId}_${assessmentId}`;
+  const [done, setDone] = useState<Record<string, boolean>>(() => readRoadmapProgress(storageKey));
+  const [suggestions, setSuggestions] = useState<CareerSuggestion[]>([]);
+  const [suggestionsSource, setSuggestionsSource] = useState<"ai" | "local">("local");
+  const [suggestionsLoading, setSuggestionsLoading] = useState(false);
+  const [suggestionsError, setSuggestionsError] = useState<string | null>(null);
+  const suggestionRun = useRef(0);
+
+  useEffect(() => {
+    setDone(readRoadmapProgress(storageKey));
+  }, [storageKey]);
 
   useEffect(() => {
     try {
@@ -732,11 +760,41 @@ function Results({
     }
   }, [done, storageKey]);
 
-  const totalTasks = useMemo(
-    () => result.roadmap.reduce((sum, phase) => sum + phase.tasks.length, 0),
+  const loadSuggestions = useCallback(
+    async (fresh = false) => {
+      const run = ++suggestionRun.current;
+      setSuggestionsLoading(true);
+      setSuggestionsError(null);
+      try {
+        const data = await api<CareerSuggestionsResponse>(
+          `/career/suggestions${fresh ? "?fresh=true" : ""}`,
+        );
+        if (run !== suggestionRun.current) return;
+        setSuggestions(data.suggestions);
+        setSuggestionsSource(data.source);
+      } catch (error) {
+        if (run !== suggestionRun.current) return;
+        setSuggestionsError(error instanceof Error ? error.message : t("career.res.moreError"));
+      } finally {
+        if (run === suggestionRun.current) setSuggestionsLoading(false);
+      }
+    },
+    [t],
+  );
+
+  useEffect(() => {
+    void loadSuggestions();
+  }, [loadSuggestions, userId, profile.updated_at, lang]);
+
+  const taskKeys = useMemo(
+    () =>
+      result.roadmap.flatMap((phase) =>
+        phase.tasks.map((_, taskIndex) => `${phase.phase}-${taskIndex}`),
+      ),
     [result.roadmap],
   );
-  const completed = Object.values(done).filter(Boolean).length;
+  const totalTasks = taskKeys.length;
+  const completed = taskKeys.filter((key) => done[key]).length;
   const progress = totalTasks ? (completed / totalTasks) * 100 : 0;
   const primary = result.matches[0];
 
@@ -962,6 +1020,61 @@ function Results({
           </div>
         </section>
 
+        <section className="card p-5 sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="eyebrow flex items-center gap-1.5">
+                <Sparkles size={12} className="text-gold" /> {t("career.res.moreEyebrow")}
+              </p>
+              <h2 className="mt-1.5 font-display text-[22px] leading-tight text-ink">
+                {t("career.res.moreTitle")}
+              </h2>
+              <p className="mt-1 text-[11.5px] leading-relaxed text-ink-soft">
+                {t("career.res.moreDesc")}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              {suggestions.length > 0 && !suggestionsLoading && (
+                <Tag tone={suggestionsSource === "ai" ? "gold" : "outline"}>
+                  {suggestionsSource === "ai" ? t("career.res.aiTag") : t("career.res.localTag")}
+                </Tag>
+              )}
+              <button
+                onClick={() => void loadSuggestions(true)}
+                disabled={suggestionsLoading}
+                className="btn btn-ghost btn-sm disabled:opacity-60"
+              >
+                <RefreshCw size={12} className={suggestionsLoading ? "animate-spin" : ""} />
+                {suggestionsLoading ? t("career.res.moreLoading") : t("career.res.moreButton")}
+              </button>
+            </div>
+          </div>
+
+          {suggestionsError ? (
+            <p className="mt-4 rounded-xl border border-ink/[0.06] bg-cream/40 px-3.5 py-3 text-[11px] leading-relaxed text-ink-soft">
+              {suggestionsError}
+            </p>
+          ) : suggestionsLoading && suggestions.length === 0 ? (
+            <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
+              {[0, 1, 2, 3].map((item) => (
+                <div key={item} className="h-20 animate-pulse rounded-xl bg-cream/60" />
+              ))}
+            </div>
+          ) : (
+            <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
+              {suggestions.map((idea, index) => (
+                <div
+                  key={`${idea.title}-${index}`}
+                  className="rounded-xl border border-ink/[0.06] bg-cream/40 px-3.5 py-3"
+                >
+                  <p className="text-[11.5px] font-semibold leading-snug text-ink">{idea.title}</p>
+                  <p className="mt-1 text-[10.5px] leading-relaxed text-ink-soft">{idea.detail}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
         <aside className="space-y-4 xl:self-start">
           {/* Skill gaps */}
           <section className="card p-5">
@@ -1036,16 +1149,7 @@ function Results({
                 {t("career.res.returnerP2")}
               </p>
             </section>
-          ) : (
-            <section className="rounded-[24px] border border-ink/[0.07] bg-paper/70 p-5">
-              <p className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.18em] text-ink-soft/70">
-                <Info size={12} className="text-gold" /> {t("career.res.reminderEyebrow")}
-              </p>
-              <p className="mt-2 font-display text-[15px] italic leading-relaxed text-ink/80">
-                {t("career.res.reminderQuote")}
-              </p>
-            </section>
-          )}
+          ) : null}
 
           <button
             onClick={() => toast(t("career.res.oppToast"), "info")}

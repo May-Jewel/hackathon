@@ -10,7 +10,7 @@ import { MoodFlower } from "./MoodFlower";
 /**
  * Today's mood flower, rendered in the page header line on the right,
  * opposite the greeting/title. It reads the latest check-in from
- * /api/moods and updates live when a check-in is saved on HER SPACE
+ * /api/moods and updates live when a check-in is saved on the Emotions page
  * (MOOD_UPDATED_EVENT). No caption or card — the link's accessible
  * name and hover tooltip describe the current state.
  */

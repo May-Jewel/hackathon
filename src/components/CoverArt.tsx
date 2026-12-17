@@ -43,8 +43,8 @@ const FALLBACK: Palette = {
   to: "#8c3a5c",
   accent: "#e7a9ba",
   icon: Globe2,
-  word: "Her world",
-  wordMy: "သူမ၏ ကမ္ဘာ",
+  word: "Dashboard",
+  wordMy: "ပင်မစာမျက်နှာ",
 };
 
 export function CoverArt({
@@ -111,7 +111,7 @@ export function CoverArt({
           compact ? "left-3 top-2.5" : "left-5 top-4",
         )}
       >
-        HER
+        Halcyon
       </span>
     </div>
   );
