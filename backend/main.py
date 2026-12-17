@@ -2,8 +2,13 @@
 from __future__ import annotations
 
 import json
+import logging
+import os
 import sqlite3
+import urllib.error
+import urllib.request
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Generator, Optional
 
 from fastapi import Depends, FastAPI, Header, HTTPException
@@ -13,6 +18,50 @@ from pydantic import BaseModel, Field
 from . import career
 from .db import get_conn, init_db
 from .security import hash_password, make_token, read_token, verify_password
+
+logger = logging.getLogger("her.api")
+
+
+_ENV_PATH = Path(__file__).resolve().parent.parent / ".env"
+_SHELL_ENV_KEYS = frozenset(os.environ.keys())
+
+
+def _read_env_file() -> dict[str, str]:
+    """Read key=value pairs from the project .env file if present."""
+    if not _ENV_PATH.is_file():
+        return {}
+    values: dict[str, str] = {}
+    for raw_line in _ENV_PATH.read_text(encoding="utf-8-sig").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        if key.startswith("export "):
+            key = key[7:].strip()
+        value = value.strip().strip("\"'")
+        if key:
+            values[key] = value
+    return values
+
+
+def _load_env() -> None:
+    """Populate os.environ from .env without overriding shell-provided variables."""
+    for key, value in _read_env_file().items():
+        if key not in _SHELL_ENV_KEYS:
+            os.environ[key] = value
+
+
+_load_env()
+
+GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
+DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
+COMPANION_SYSTEM_PROMPT = (
+    "You are HER, a warm, non-judgmental reflective companion for women. "
+    "You are not a therapist, doctor, or crisis service, and you must never diagnose, prescribe, "
+    "or claim clinical authority. Listen attentively, validate feelings gently, keep responses "
+    "concise (2 to 4 sentences), and ask at most one gentle reflective question when helpful."
+)
 
 app = FastAPI(title="HER API", version="1.0.0", description="A space of her own.")
 
@@ -557,57 +606,131 @@ def _normalise(text: str) -> str:
     return " ".join(cleaned.split())
 
 
-def companion_reply(message: str) -> dict:
+def _fallback_reply(lower: str) -> str:
+    if any(word in lower for word in ["tired", "exhausted", "no energy", "burnout", "drained"]):
+        return (
+            "It sounds like you have been carrying a lot, and tiredness can be its own kind of message. "
+            "You do not have to earn rest. What is one small thing you could put down, even just for tonight?"
+        )
+    if any(word in lower for word in ["sad", "cry", "lonely", "alone", "empty", "low"]):
+        return (
+            "I hear you. Feeling low or lonely can make everything feel heavier, and it makes sense that you would want somewhere to put it. "
+            "If you could say one sentence to someone who truly understood, what would you want them to know?"
+        )
+    if any(word in lower for word in ["anxious", "anxiety", "panic", "worried", "worry", "scared", "overwhelmed"]):
+        return (
+            "That sounds like a lot to hold at once. Let's slow this moment down: breathe out a little longer than you breathe in, and notice one thing you can see and one thing you can feel. "
+            "What is the worry that feels loudest right now?"
+        )
+    if any(word in lower for word in ["angry", "frustrated", "unfair", "resent", "furious"]):
+        return (
+            "Your anger sounds like it is pointing at something that matters to you. You are allowed to feel it. "
+            "If it could speak for a moment, what would it say needs to change?"
+        )
+    if any(word in lower for word in ["work", "job", "career", "interview", "cv", "resume"]):
+        return (
+            "Work pressure can take up a lot of room. It might help to separate what is urgent from what is simply loud. "
+            "What would make the next seven days feel a little more manageable?"
+        )
+    if any(word in lower for word in ["thank", "better", "helped", "calm"]):
+        return (
+            "I'm glad there is a little more space for you. You did that — I'm just here to help you notice it. "
+            "What would you like to carry with you from this moment?"
+        )
+    if any(word in lower for word in ["hi", "hello", "hey", "good morning", "good evening"]):
+        return (
+            "Hello. I'm HER, a supportive companion — not a therapist or a crisis service. "
+            "There is no right way to use this space. How are you arriving today?"
+        )
+    return (
+        "Thank you for trusting me with that. It sounds like something worth giving a little room to. "
+        "What part of it feels most present for you right now — the feeling, the situation, or what you wish could happen next?"
+    )
+
+
+def _extract_groq_error(raw_body: str) -> str:
+    try:
+        parsed = json.loads(raw_body)
+        message = parsed.get("error", {}).get("message")
+        if isinstance(message, str) and message.strip():
+            return message.strip()
+    except (ValueError, AttributeError):
+        pass
+    return raw_body.strip()[:200] or "Unknown Groq API error"
+
+
+def _groq_reply(message: str, history: list[dict]) -> Optional[str]:
+    _load_env()
+    api_key = os.environ.get("GROQ_API_KEY", "").strip()
+    if not api_key or api_key == "gsk_your_key_here":
+        return None
+
+    model = os.environ.get("GROQ_MODEL", DEFAULT_GROQ_MODEL).strip() or DEFAULT_GROQ_MODEL
+    messages: list[dict[str, str]] = [{"role": "system", "content": COMPANION_SYSTEM_PROMPT}]
+
+    for item in history[-8:]:
+        role = item.get("role") if isinstance(item, dict) else None
+        content = item.get("content") if isinstance(item, dict) else None
+        if role in {"user", "assistant"} and isinstance(content, str) and content.strip():
+            messages.append({"role": role, "content": content.strip()[:2000]})
+
+    # Emotions.tsx appends the new user message to history; only append if missing.
+    if not messages or messages[-1] != {"role": "user", "content": message}:
+        messages.append({"role": "user", "content": message})
+
+    payload = json.dumps(
+        {
+            "model": model,
+            "messages": messages,
+            "temperature": 0.7,
+            "max_tokens": 600,
+        }
+    ).encode("utf-8")
+
+    req = urllib.request.Request(
+        GROQ_API_URL,
+        data=payload,
+        method="POST",
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "User-Agent": "HER-Companion/1.0",
+        },
+    )
+
+    try:
+        with urllib.request.urlopen(req, timeout=20) as res:
+            data = json.loads(res.read().decode("utf-8"))
+        reply = data["choices"][0]["message"]["content"].strip()
+        return reply or None
+    except urllib.error.HTTPError as err:
+        raw_body = err.read().decode("utf-8", errors="replace")
+        detail = _extract_groq_error(raw_body)
+        logger.error("Groq API returned HTTP %s: %s", err.code, detail)
+        raise HTTPException(status_code=502, detail=f"Groq API error ({err.code}): {detail}") from err
+    except (urllib.error.URLError, TimeoutError) as err:
+        logger.error("Could not reach Groq API (%s)", type(err).__name__)
+        raise HTTPException(
+            status_code=502,
+            detail="Could not reach Groq API. Check your network connection and try again.",
+        ) from err
+    except (KeyError, IndexError, ValueError, TypeError) as err:
+        logger.warning("Unexpected Groq response (%s); falling back to local companion reply.", type(err).__name__)
+        return None
+
+
+def companion_reply(message: str, history: Optional[list[dict]] = None) -> dict:
     lower = _normalise(message)
     if any(term in lower for term in CRISIS_TERMS):
         return {"reply": CRISIS_REPLY, "crisis": True}
     if any(term in lower for term in ABUSE_TERMS):
         return {"reply": ABUSE_REPLY, "crisis": True}
 
-    if any(word in lower for word in ["tired", "exhausted", "no energy", "burnout", "drained"]):
-        reply = (
-            "It sounds like you have been carrying a lot, and tiredness can be its own kind of message. "
-            "You do not have to earn rest. What is one small thing you could put down, even just for tonight?"
-        )
-    elif any(word in lower for word in ["sad", "cry", "lonely", "alone", "empty", "low"]):
-        reply = (
-            "I hear you. Feeling low or lonely can make everything feel heavier, and it makes sense that you would want somewhere to put it. "
-            "If you could say one sentence to someone who truly understood, what would you want them to know?"
-        )
-    elif any(word in lower for word in ["anxious", "anxiety", "panic", "worried", "worry", "scared", "overwhelmed"]):
-        reply = (
-            "That sounds like a lot to hold at once. Let's slow this moment down: breathe out a little longer than you breathe in, and notice one thing you can see and one thing you can feel. "
-            "What is the worry that feels loudest right now?"
-        )
-    elif any(word in lower for word in ["angry", "frustrated", "unfair", "resent", "furious"]):
-        reply = (
-            "Your anger sounds like it is pointing at something that matters to you. You are allowed to feel it. "
-            "If it could speak for a moment, what would it say needs to change?"
-        )
-    elif any(word in lower for word in ["work", "job", "career", "interview", "cv", "resume"]):
-        reply = (
-            "Work pressure can take up a lot of room. It might help to separate what is urgent from what is simply loud. "
-            "What would make the next seven days feel a little more manageable?"
-        )
-    elif any(word in lower for word in ["thank", "better", "helped", "calm"]):
-        reply = (
-            "I'm glad there is a little more space for you. You did that — I'm just here to help you notice it. "
-            "What would you like to carry with you from this moment?"
-        )
-    elif any(word in lower for word in ["hi", "hello", "hey", "good morning", "good evening"]):
-        reply = (
-            "Hello. I'm HER, a supportive companion — not a therapist or a crisis service. "
-            "There is no right way to use this space. How are you arriving today?"
-        )
-    else:
-        reply = (
-            "Thank you for trusting me with that. It sounds like something worth giving a little room to. "
-            "What part of it feels most present for you right now — the feeling, the situation, or what you wish could happen next?"
-        )
+    reply = _groq_reply(message, history or []) or _fallback_reply(lower)
     return {"reply": reply, "crisis": False}
 
 
 @app.post("/api/ai/chat")
 def ai_chat(body: ChatBody, user: sqlite3.Row = Depends(current_user)) -> dict:
     # The companion is stateless: nothing from this exchange is written to the database.
-    return companion_reply(body.message.strip())
+    return companion_reply(body.message.strip(), body.history)

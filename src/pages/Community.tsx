@@ -347,47 +347,6 @@ export default function Community() {
 
         {/* Right rail */}
         <aside className="space-y-4 xl:self-start">
-          <section className="card p-5">
-            <p className="eyebrow">The programme</p>
-            <h2 className="mt-1.5 font-display text-[21px] leading-tight text-ink">
-              Four months, four ways to grow
-            </h2>
-            <p className="mt-1 text-[11px] leading-relaxed text-ink-soft">
-              A proposed roadmap for turning HER into a real community programme.
-            </p>
-            <div className="relative mt-4 space-y-4 before:absolute before:bottom-4 before:left-[15px] before:top-4 before:w-px before:bg-ink/[0.08]">
-              {PROGRAMME.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <div key={item.name} className="relative flex gap-3">
-                    <span
-                      className="relative z-10 grid h-8 w-8 shrink-0 place-items-center rounded-full ring-4 ring-paper"
-                      style={{ backgroundColor: item.tint, color: item.color }}
-                    >
-                      <Icon size={14} strokeWidth={1.9} />
-                    </span>
-                    <div className="pt-0.5">
-                      <p
-                        className="text-[8.5px] font-bold uppercase tracking-[0.18em]"
-                        style={{ color: item.color }}
-                      >
-                        {item.month}
-                      </p>
-                      <p className="mt-0.5 font-display text-[16px] leading-tight text-ink">
-                        {item.name}
-                      </p>
-                      <p className="mt-0.5 text-[10.5px] leading-relaxed text-ink-soft">{item.theme}</p>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-            <p className="mt-4 rounded-xl bg-cream/70 px-3 py-2 text-[9.5px] leading-relaxed text-ink-soft/70">
-              Proposed activities — not confirmed events. Each campaign would have an organizer,
-              partners, budget and measurable objectives.
-            </p>
-          </section>
-
           <section className="relative overflow-hidden rounded-[24px] bg-gradient-to-br from-sage to-[#45604f] p-5 text-white shadow-soft">
             <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-white/10 blur-2xl" />
             <p className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.2em] text-white/60">

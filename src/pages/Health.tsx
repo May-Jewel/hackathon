@@ -2,135 +2,27 @@ import { useEffect, useMemo, useState } from "react";
 import {
   ArrowUpRight,
   BookOpen,
-  CalendarCheck,
-  CheckCircle2,
   Clock3,
   ExternalLink,
-  FileCheck2,
-  HeartPulse,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
-  Stethoscope,
 } from "lucide-react";
 import { CoverArt } from "../components/CoverArt";
 import { Modal } from "../components/Modal";
-import { ScoreRing } from "../components/ScoreRing";
 import { PageHeader, SectionHeading, Tag } from "../components/ui";
 import { useLang } from "../context/LanguageContext";
-import { useToast } from "../context/ToastContext";
 import { api } from "../lib/api";
-import { cn, formatDate, relativeDays } from "../lib/format";
-import type { HealthArticle, HealthCheckin } from "../types";
-
-type QuestionKey = "sleep" | "energy" | "stress" | "cycle" | "support";
-type Answers = Record<QuestionKey, number | null>;
-type DecoratedCheckin = HealthCheckin & { band: string; suggestions: string[] };
-
-interface Question {
-  key: QuestionKey;
-  area: string;
-  text: string;
-  low: string;
-  high: string;
-  color: string;
-  note?: string;
-}
-
-const QUESTIONS: Question[] = [
-  {
-    key: "sleep",
-    area: "Rest",
-    text: "How rested have you been this week?",
-    low: "Not at all",
-    high: "Very rested",
-    color: "#45654f",
-  },
-  {
-    key: "energy",
-    area: "Energy",
-    text: "How much energy do you usually have through the day?",
-    low: "Running on empty",
-    high: "Plenty",
-    color: "#8a6526",
-  },
-  {
-    key: "stress",
-    area: "Stress",
-    text: "How heavy has stress felt lately?",
-    low: "Very light",
-    high: "Very heavy",
-    color: "#9a3d61",
-    note: "Higher means heavier here.",
-  },
-  {
-    key: "cycle",
-    area: "Cycle",
-    text: "How manageable has your cycle felt?",
-    low: "Very hard",
-    high: "Very manageable",
-    color: "#7d6a86",
-    note: "If this does not apply, neutral (3) is okay.",
-  },
-  {
-    key: "support",
-    area: "Support",
-    text: "How supported do you feel right now?",
-    low: "Very alone",
-    high: "Very supported",
-    color: "#3e6f78",
-  },
-];
-
-function bandFor(score: number): string {
-  if (score >= 85) return "Well supported";
-  if (score >= 65) return "Steady";
-  if (score >= 40) return "Finding balance";
-  return "Running low";
-}
-
-function suggestionsFor(record: HealthCheckin): string[] {
-  const items: string[] = [];
-  if (record.sleep <= 2) items.push("Protect one small window for rest tonight — even 20 quiet minutes counts.");
-  if (record.energy <= 2) items.push("Ask for one practical lift this week, and let something be good enough.");
-  if (record.stress >= 4) items.push("Try a two-minute breathing pause before your next task. Name what is within your control.");
-  if (record.cycle <= 2) items.push("Note how your cycle is affecting you. Persistent pain or very heavy bleeding is worth checking with a health professional.");
-  if (record.support <= 2) items.push("Reach out to one person you trust. You do not have to carry everything alone.");
-  if (items.length === 0) items.push("Keep doing what is working. A short check-in like this helps you notice changes early.");
-  items.push("This is a self-reflection tool, not a medical assessment or diagnosis.");
-  return items;
-}
-
-function decorate(record: HealthCheckin): DecoratedCheckin {
-  return { ...record, band: bandFor(record.score), suggestions: suggestionsFor(record) };
-}
-
-function scoreColor(score: number): string {
-  if (score >= 65) return "#45654f";
-  if (score >= 40) return "#8a6526";
-  return "#9a3d61";
-}
+import { cn, formatDate } from "../lib/format";
+import type { HealthArticle } from "../types";
 
 export default function Health() {
   const { t } = useLang();
-  const { toast } = useToast();
 
   const [articles, setArticles] = useState<HealthArticle[]>([]);
   const [articlesLoading, setArticlesLoading] = useState(true);
   const [articlesError, setArticlesError] = useState<string | null>(null);
   const [category, setCategory] = useState("All");
   const [reading, setReading] = useState<HealthArticle | null>(null);
-
-  const [answers, setAnswers] = useState<Answers>({
-    sleep: null,
-    energy: null,
-    stress: null,
-    cycle: null,
-    support: null,
-  });
-  const [submitting, setSubmitting] = useState(false);
-  const [snapshot, setSnapshot] = useState<DecoratedCheckin | null>(null);
-  const [history, setHistory] = useState<DecoratedCheckin[]>([]);
 
   const loadArticles = () => {
     setArticlesLoading(true);
@@ -143,17 +35,7 @@ export default function Health() {
 
   useEffect(() => {
     loadArticles();
-    api<HealthCheckin[]>("/health/checkins")
-      .then((records) => {
-        const decorated = records.map(decorate);
-        setHistory(decorated);
-        setSnapshot((current) => current ?? decorated[0] ?? null);
-      })
-      .catch(() => undefined);
   }, []);
-
-  const answeredCount = QUESTIONS.filter((question) => answers[question.key] !== null).length;
-  const allAnswered = answeredCount === QUESTIONS.length;
 
   const categories = useMemo(
     () => ["All", ...Array.from(new Set(articles.map((article) => article.category)))],
@@ -164,34 +46,6 @@ export default function Health() {
     () => articles.filter((article) => category === "All" || article.category === category),
     [articles, category],
   );
-
-  const submitCheckin = async () => {
-    if (!allAnswered) {
-      toast("Answer all five to see your snapshot — there are no wrong answers.", "info");
-      return;
-    }
-    setSubmitting(true);
-    try {
-      const created = await api<DecoratedCheckin>("/health/checkins", {
-        method: "POST",
-        body: {
-          sleep: answers.sleep,
-          energy: answers.energy,
-          stress: answers.stress,
-          cycle: answers.cycle,
-          support: answers.support,
-        },
-      });
-      setSnapshot(created);
-      setHistory((current) => [created, ...current]);
-      setAnswers({ sleep: null, energy: null, stress: null, cycle: null, support: null });
-      toast("Check-in saved. Take what is useful and leave the rest.");
-    } catch (error) {
-      toast(error instanceof Error ? error.message : "Could not save your check-in.", "error");
-    } finally {
-      setSubmitting(false);
-    }
-  };
 
   return (
     <>
@@ -209,227 +63,6 @@ export default function Health() {
           </span>
         }
       />
-
-      {/* Wellness check-in */}
-      <section className="card relative mb-6 animate-fade-up overflow-hidden">
-        <div className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-sage-soft/70 blur-3xl" />
-        <div className="relative grid lg:grid-cols-[minmax(0,1fr)_336px]">
-          <div className="p-5 sm:p-7">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p className="eyebrow">Wellness check-in</p>
-                <h2 className="mt-1.5 font-display text-[26px] leading-tight text-ink sm:text-[30px]">
-                  A two-minute check on how you are
-                </h2>
-                <p className="mt-1.5 max-w-lg text-[12.5px] leading-relaxed text-ink-soft">
-                  Not a medical test. Just five honest answers to help you notice your own rhythm
-                  — and what might need a little care.
-                </p>
-              </div>
-              <span className="chip bg-cream text-ink-soft">
-                {answeredCount} of {QUESTIONS.length} answered
-              </span>
-            </div>
-
-            <div className="mt-5 divide-y divide-ink/[0.06]">
-              {QUESTIONS.map((question) => {
-                const value = answers[question.key];
-                return (
-                  <div key={question.key} className="py-4 first:pt-0 last:pb-0">
-                    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                      <p className="text-[12.5px] font-semibold text-ink">
-                        <span
-                          className="mr-2 text-[9.5px] font-bold uppercase tracking-[0.14em]"
-                          style={{ color: question.color }}
-                        >
-                          {question.area}
-                        </span>
-                        {question.text}
-                      </p>
-                      {question.note && (
-                        <span className="text-[9.5px] text-ink-soft/65">{question.note}</span>
-                      )}
-                    </div>
-                    <div className="mt-2.5 flex items-center gap-3">
-                      <span className="hidden w-[92px] shrink-0 text-right text-[9.5px] leading-tight text-ink-soft/70 sm:block">
-                        {question.low}
-                      </span>
-                      <div
-                        className="flex flex-1 items-center gap-1.5"
-                        role="group"
-                        aria-label={question.text}
-                      >
-                        {[1, 2, 3, 4, 5].map((number) => {
-                          const selected = value === number;
-                          return (
-                            <button
-                              key={number}
-                              type="button"
-                              onClick={() =>
-                                setAnswers((current) => ({ ...current, [question.key]: number }))
-                              }
-                              aria-pressed={selected}
-                              aria-label={`${number} out of 5 — ${number <= 2 ? question.low : number >= 4 ? question.high : "somewhere in between"}`}
-                              className={cn(
-                                "grid h-8 flex-1 place-items-center rounded-full border text-[11px] font-bold transition-all duration-200",
-                                selected
-                                  ? "scale-[1.04] border-transparent text-white shadow-soft"
-                                  : "border-ink/[0.09] bg-paper/70 text-ink-soft/70 hover:border-ink/25 hover:text-ink",
-                              )}
-                              style={selected ? { backgroundColor: question.color } : undefined}
-                            >
-                              {number}
-                            </button>
-                          );
-                        })}
-                      </div>
-                      <span className="hidden w-[92px] shrink-0 text-[9.5px] leading-tight text-ink-soft/70 sm:block">
-                        {question.high}
-                      </span>
-                    </div>
-                    <div className="mt-1.5 flex justify-between text-[9px] text-ink-soft/55 sm:hidden">
-                      <span>{question.low}</span>
-                      <span>{question.high}</span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="mt-5 flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={submitCheckin}
-                disabled={submitting || !allAnswered}
-                className="btn btn-primary btn-md"
-              >
-                {submitting ? (
-                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
-                ) : (
-                  <>
-                    <Sparkles size={14} /> See my snapshot
-                  </>
-                )}
-              </button>
-              <p className="text-[10px] leading-relaxed text-ink-soft/70">
-                {allAnswered
-                  ? "Your answers are kept only for your own check-in history."
-                  : "Answer all five to see your gentle snapshot."}
-              </p>
-            </div>
-          </div>
-
-          {/* Snapshot */}
-          <div className="relative border-t border-ink/[0.06] bg-gradient-to-b from-cream/70 to-blush/30 p-5 text-center sm:p-7 lg:border-l lg:border-t-0">
-            {snapshot ? (
-              <div className="animate-fade-in">
-                <p className="eyebrow">Your snapshot</p>
-                <div className="mt-3 flex justify-center">
-                  <ScoreRing
-                    value={snapshot.score}
-                    size={138}
-                    stroke={9}
-                    color={scoreColor(snapshot.score)}
-                    caption={snapshot.band}
-                  />
-                </div>
-                <p className="mt-2.5 text-[10px] text-ink-soft/70">
-                  Latest check-in · {relativeDays(snapshot.created_at)}
-                </p>
-                <ul className="mt-4 space-y-2 text-left">
-                  {snapshot.suggestions.slice(0, 4).map((suggestion, index) => (
-                    <li key={suggestion} className="flex items-start gap-2">
-                      {index === snapshot.suggestions.slice(0, 4).length - 1 && suggestion.startsWith("This is") ? (
-                        <ShieldCheck size={12} className="mt-0.5 shrink-0 text-sage" />
-                      ) : (
-                        <CheckCircle2 size={12} className="mt-0.5 shrink-0 text-berry/70" />
-                      )}
-                      <span
-                        className={cn(
-                          "text-[10.5px] leading-relaxed",
-                          suggestion.startsWith("This is") ? "text-ink-soft/70" : "text-ink-soft",
-                        )}
-                      >
-                        {suggestion}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                {history.length > 1 && (
-                  <div className="mt-4 border-t border-ink/[0.07] pt-3">
-                    <p className="text-[9px] font-bold uppercase tracking-[0.16em] text-ink-soft/60">
-                      Earlier check-ins
-                    </p>
-                    <div className="mt-2 space-y-1.5">
-                      {history.slice(1, 4).map((record) => (
-                        <div
-                          key={record.id}
-                          className="flex items-center justify-between rounded-lg bg-paper/60 px-2.5 py-1.5 text-[10px]"
-                        >
-                          <span className="text-ink-soft">{formatDate(record.created_at)}</span>
-                          <span className="font-semibold" style={{ color: scoreColor(record.score) }}>
-                            {record.score} · {record.band}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="flex h-full flex-col items-center justify-center py-6">
-                <div className="relative grid h-28 w-28 place-items-center rounded-full border border-dashed border-ink/15 bg-paper/50">
-                  <HeartPulse size={30} strokeWidth={1.2} className="text-ink-soft/35" />
-                  <span className="absolute -right-1 -top-1 grid h-7 w-7 place-items-center rounded-full bg-sage-soft text-sage">
-                    <Sparkles size={13} />
-                  </span>
-                </div>
-                <p className="mt-4 font-display text-[19px] leading-tight text-ink">
-                  Your reflection will appear here.
-                </p>
-                <p className="mt-1.5 max-w-[230px] text-[11px] leading-relaxed text-ink-soft">
-                  Five quick answers, a gentle snapshot, and one or two small things that might
-                  help this week.
-                </p>
-              </div>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* Trust strip */}
-      <section className="mb-8 grid gap-3 sm:grid-cols-3">
-        {[
-          {
-            icon: FileCheck2,
-            title: "Reviewed & dated",
-            text: "Every article names its reviewer and last review date before you read it.",
-          },
-          {
-            icon: Stethoscope,
-            title: "Education, not diagnosis",
-            text: "We explain common topics clearly. We never diagnose, prescribe or replace your clinician.",
-          },
-          {
-            icon: CalendarCheck,
-            title: "Your body, your choice",
-            text: "Ask a qualified professional about your own situation. You deserve to be taken seriously.",
-          },
-        ].map((item) => {
-          const Icon = item.icon;
-          return (
-            <div key={item.title} className="card-flat flex items-start gap-3 p-4">
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-sage-soft text-sage">
-                <Icon size={16} strokeWidth={1.7} />
-              </span>
-              <div>
-                <p className="text-[12px] font-semibold text-ink">{item.title}</p>
-                <p className="mt-0.5 text-[10.5px] leading-relaxed text-ink-soft">{item.text}</p>
-              </div>
-            </div>
-          );
-        })}
-      </section>
 
       {/* Health library */}
       <section>

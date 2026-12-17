@@ -67,7 +67,6 @@ export default function Emotions() {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [selectedMood, setSelectedMood] = useState<number | null>(null);
-  const [moodNote, setMoodNote] = useState("");
   const [savingMood, setSavingMood] = useState(false);
   const [moodSaved, setMoodSaved] = useState(false);
 
@@ -109,12 +108,11 @@ export default function Emotions() {
     try {
       const created = await api<MoodCheckin>("/moods", {
         method: "POST",
-        body: { mood_value: selectedMood, optional_note: moodNote.trim() || null },
+        body: { mood_value: selectedMood, optional_note: null },
       });
       setMoods((current) => [created, ...current]);
       window.dispatchEvent(new CustomEvent(MOOD_UPDATED_EVENT, { detail: created }));
       setMoodSaved(true);
-      setMoodNote("");
       setSelectedMood(null);
       toast("Check-in saved. Thank you for being honest with yourself.");
       window.setTimeout(() => setMoodSaved(false), 4000);
@@ -166,98 +164,67 @@ export default function Emotions() {
       <section className="card relative mb-6 overflow-hidden">
         <div className="pointer-events-none absolute -right-16 -top-20 h-52 w-52 rounded-full bg-blush/70 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-24 left-1/3 h-44 w-44 rounded-full bg-sage-soft/60 blur-3xl" />
-        <div className="relative grid gap-6 p-5 sm:p-7 lg:grid-cols-[1.05fr_0.95fr] lg:items-center">
-          <div>
-            <div className="flex items-center gap-2">
-              <p className="eyebrow">Daily check-in</p>
-              {todayMood && (
-                <Tag tone="sage">
-                  <Check size={11} /> Checked in today
-                </Tag>
-              )}
-            </div>
-            <h2 className="mt-2 font-display text-[26px] leading-tight text-ink sm:text-[30px]">
-              How are you arriving today?
-            </h2>
-            <p className="mt-1.5 max-w-md text-[12.5px] leading-relaxed text-ink-soft">
-              No performance needed. Pick what is closest — there is no wrong answer, and you can
-              check in again later.
-            </p>
+        <form onSubmit={saveMood} className="relative p-5 sm:p-7">
+          <div className="flex items-center gap-2">
+            <p className="eyebrow">Daily check-in</p>
+            {todayMood && (
+              <Tag tone="sage">
+                <Check size={11} /> Checked in today
+              </Tag>
+            )}
+          </div>
+          <h2 className="mt-2 font-display text-[26px] leading-tight text-ink sm:text-[30px]">
+            How are you arriving today?
+          </h2>
+          <p className="mt-1.5 max-w-md text-[12.5px] leading-relaxed text-ink-soft">
+            No performance needed. Pick what is closest — there is no wrong answer, and you can
+            check in again later.
+          </p>
 
-            <div className="mt-5 grid grid-cols-5 gap-1.5 sm:gap-2">
-              {MOODS.map((mood) => {
-                const active = selectedMood === mood.value;
-                return (
-                  <button
-                    key={mood.value}
-                    type="button"
-                    onClick={() => setSelectedMood(mood.value)}
-                    aria-pressed={active}
+          <div className="mt-5 grid grid-cols-5 gap-1.5 sm:gap-2">
+            {MOODS.map((mood) => {
+              const active = selectedMood === mood.value;
+              return (
+                <button
+                  key={mood.value}
+                  type="button"
+                  onClick={() => setSelectedMood(mood.value)}
+                  aria-pressed={active}
+                  className={cn(
+                    "group flex flex-col items-center gap-1.5 rounded-2xl border px-1 py-2.5 transition-all duration-200 sm:py-3",
+                    active
+                      ? "border-transparent shadow-soft"
+                      : "border-transparent hover:border-ink/[0.06] hover:bg-white/60",
+                  )}
+                  style={active ? { backgroundColor: mood.soft } : undefined}
+                >
+                  <span
                     className={cn(
-                      "group flex flex-col items-center gap-1.5 rounded-2xl border px-1 py-2.5 transition-all duration-200 sm:py-3",
-                      active
-                        ? "border-transparent shadow-soft"
-                        : "border-transparent hover:border-ink/[0.06] hover:bg-white/60",
+                      "transition-transform duration-200",
+                      active ? "scale-110" : "group-hover:-translate-y-0.5 group-hover:scale-105",
                     )}
-                    style={active ? { backgroundColor: mood.soft } : undefined}
                   >
-                    <span
-                      className={cn(
-                        "transition-transform duration-200",
-                        active ? "scale-110" : "group-hover:-translate-y-0.5 group-hover:scale-105",
-                      )}
-                    >
-                      <MoodFace value={mood.value} size={44} color={mood.color} soft={mood.soft} />
-                    </span>
-                    <span
-                      className={cn(
-                        "text-[10.5px] font-semibold sm:text-[11.5px]",
-                        active ? "text-ink" : "text-ink-soft",
-                      )}
-                    >
-                      {mood.label}
-                    </span>
-                    <span className="hidden text-[9px] leading-tight text-ink-soft/60 sm:block">
-                      {mood.hint}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+                    <MoodFace value={mood.value} size={44} color={mood.color} soft={mood.soft} />
+                  </span>
+                  <span
+                    className={cn(
+                      "text-[10.5px] font-semibold sm:text-[11.5px]",
+                      active ? "text-ink" : "text-ink-soft",
+                    )}
+                  >
+                    {mood.label}
+                  </span>
+                  <span className="hidden text-[9px] leading-tight text-ink-soft/60 sm:block">
+                    {mood.hint}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
-          <form onSubmit={saveMood} className="rounded-2xl border border-ink/[0.06] bg-cream/50 p-4">
-            <label htmlFor="mood-note" className="text-[11.5px] font-semibold text-ink">
-              Anything you want to add?
-              <span className="ml-1.5 font-normal text-ink-soft">Optional</span>
-            </label>
-            <textarea
-              id="mood-note"
-              value={moodNote}
-              onChange={(event) => setMoodNote(event.target.value)}
-              rows={3}
-              maxLength={500}
-              placeholder="A word, a reason, or nothing at all…"
-              className="input mt-2 resize-none text-[12.5px]"
-            />
-            <div className="mt-3 flex items-center justify-between gap-3">
-              <p className="flex items-center gap-1.5 text-[10px] text-ink-soft/75">
-                <Lock size={10} /> Private to your account
-              </p>
-              <button type="submit" disabled={savingMood} className="btn btn-primary btn-sm">
-                {savingMood ? (
-                  <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" />
-                ) : moodSaved ? (
-                  <>
-                    <Check size={13} /> Saved
-                  </>
-                ) : (
-                  "Save check-in"
-                )}
-              </button>
-            </div>
-            {todayMood && (
-              <div className="mt-3 flex items-center gap-2.5 rounded-xl bg-paper/80 px-3 py-2">
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+            {todayMood ? (
+              <div className="flex items-center gap-2.5 rounded-xl bg-paper/80 px-3 py-2">
                 <MoodFace
                   value={todayMood.mood_value}
                   size={26}
@@ -272,9 +239,22 @@ export default function Emotions() {
                   {todayMood.optional_note ? ` — “${todayMood.optional_note}”` : "."}
                 </p>
               </div>
+            ) : (
+              <div />
             )}
-          </form>
-        </div>
+            <button type="submit" disabled={savingMood} className="btn btn-primary btn-sm">
+              {savingMood ? (
+                <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+              ) : moodSaved ? (
+                <>
+                  <Check size={13} /> Saved
+                </>
+              ) : (
+                "Save check-in"
+              )}
+            </button>
+          </div>
+        </form>
       </section>
 
       {loadError ? (
@@ -288,12 +268,7 @@ export default function Emotions() {
       ) : (
         <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
           <div className="min-w-0 space-y-6">
-            <MoodJourney
-              moods={moods}
-              range={range}
-              setRange={setRange}
-              loading={loading}
-            />
+            <Companion userName={user?.display_name.split(" ")[0] ?? "friend"} />
             <JournalSection
               entries={journal}
               loading={loading}
@@ -305,7 +280,12 @@ export default function Emotions() {
           </div>
 
           <aside className="space-y-4 xl:self-start">
-            <Companion userName={user?.display_name.split(" ")[0] ?? "friend"} />
+            <MoodJourney
+              moods={moods}
+              range={range}
+              setRange={setRange}
+              loading={loading}
+            />
             <SupportCard />
           </aside>
         </div>
