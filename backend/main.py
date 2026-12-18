@@ -14,7 +14,6 @@ from typing import Generator, Optional
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from . import career
@@ -1035,22 +1034,15 @@ def ai_chat(
 
 
 # ---------------------------------------------------------------------------
-# Serve the built React app so one Render service hosts both API and frontend.
-# Registered last: FastAPI matches the specific routes above first, so this
-# catch-all never shadows /api/*, /docs or /openapi.json.
+# Serve the built React app (Vite → dist) on Render, Vercel and locally.
+# FastAPI checks path operations first, so /api/*, /docs and /openapi.json
+# always win; unknown /api paths return 404; everything else falls back to
+# index.html for client-side routing (GET/HEAD navigation requests only).
+# check_dir=False keeps local dev working before the first `npm run build`.
 # ---------------------------------------------------------------------------
-_DIST = Path(__file__).resolve().parent.parent / "dist"
+app.frontend("/", directory="dist", fallback="index.html", check_dir=False)
 
 
-@app.get("/{full_path:path}")
-def spa(full_path: str) -> FileResponse:
-    """Serve built frontend files, falling back to index.html for SPA routes."""
-    if full_path.split("/", 1)[0] in {"api", "docs", "openapi"}:
-        raise HTTPException(status_code=404)
-    if not _DIST.is_dir():
-        # Frontend not built yet (local dev uses Vite on :5173 instead).
-        raise HTTPException(status_code=404)
-    candidate = _DIST / full_path
-    if full_path and candidate.is_file():
-        return FileResponse(candidate)
-    return FileResponse(_DIST / "index.html")
+@app.get("/api/{full_path:path}")
+def unknown_api(full_path: str) -> None:
+    raise HTTPException(status_code=404)

@@ -1,0 +1,8 @@
+# Vercel configuration: where the FastAPI app lives.
+# Python dependencies are installed from requirements.txt.
+[tool.vercel]
+entrypoint = "backend.main:app"
+
+# The repo is an application, not an installable Python package.
+[tool.uv]
+package = false

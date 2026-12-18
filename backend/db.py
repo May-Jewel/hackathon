@@ -2,13 +2,22 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .security import hash_password
 
-DB_PATH = Path(__file__).resolve().parent / "her.db"
+# Vercel function filesystems are read-only outside /tmp, so on that platform
+# (VERCEL=1) the database must live in /tmp — ephemeral and per instance.
+# HER_DB_PATH overrides the location on any platform.
+_DEFAULT_DB = (
+    Path("/tmp/her.db")
+    if os.environ.get("VERCEL")
+    else Path(__file__).resolve().parent / "her.db"
+)
+DB_PATH = Path(os.environ["HER_DB_PATH"]) if os.environ.get("HER_DB_PATH") else _DEFAULT_DB
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
