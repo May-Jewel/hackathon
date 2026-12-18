@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   BriefcaseBusiness,
   Globe2,
@@ -51,68 +52,96 @@ export function CoverArt({
   category,
   className,
   compact = false,
+  src,
+  alt = "",
 }: {
   category: string;
   className?: string;
   compact?: boolean;
+  /**
+   * Optional cover image URL. When present, the image fills the container
+   * (object-cover, centered). When absent — or if it fails to load — the
+   * decorative gradient artwork is rendered instead.
+   */
+  src?: string | null;
+  alt?: string;
 }) {
   const { lang } = useLang();
+  const [imageFailed, setImageFailed] = useState(false);
   const palette = PALETTES[category] ?? FALLBACK;
   const Icon = palette.icon;
   const watermark = lang === "my" ? palette.wordMy : palette.word;
+  const showImage = Boolean(src) && !imageFailed;
   return (
     <div
       className={cn("relative isolate overflow-hidden", className)}
-      style={{ backgroundImage: `linear-gradient(145deg, ${palette.from} 0%, ${palette.to} 100%)` }}
-      aria-hidden="true"
+      style={
+        showImage
+          ? { backgroundColor: palette.from }
+          : { backgroundImage: `linear-gradient(145deg, ${palette.from} 0%, ${palette.to} 100%)` }
+      }
+      aria-hidden={showImage ? undefined : "true"}
     >
-      <div
-        className="absolute -left-16 -top-20 h-56 w-56 rounded-full opacity-35 blur-2xl"
-        style={{ background: palette.accent }}
-      />
-      <div className="absolute -bottom-24 -right-10 h-64 w-64 rounded-full bg-white/20 blur-3xl" />
-      <svg
-        viewBox="0 0 300 200"
-        className="absolute inset-0 h-full w-full text-white opacity-[0.22]"
-        fill="none"
-        stroke="currentColor"
-        preserveAspectRatio="xMidYMid slice"
-      >
-        <circle cx="238" cy="38" r="58" strokeWidth="0.7" />
-        <circle cx="238" cy="38" r="88" strokeWidth="0.5" />
-        <circle cx="238" cy="38" r="118" strokeWidth="0.35" />
-        <path d="M-10 172C58 122 118 196 202 132S306 66 330 92" strokeWidth="0.8" />
-      </svg>
-      <div
-        className="absolute inset-0 opacity-20"
-        style={{
-          backgroundImage: "radial-gradient(circle at 1px 1px, white 1px, transparent 0)",
-          backgroundSize: "16px 16px",
-        }}
-      />
-      <Icon
-        className={cn(
-          "absolute text-white/15",
-          compact ? "-bottom-4 -right-2 h-24 w-24" : "-bottom-8 -right-4 h-44 w-44",
-        )}
-        strokeWidth={0.75}
-      />
-      <span
-        className={cn(
-          "absolute font-display italic leading-none text-white/15",
-          compact ? "bottom-2 left-3 text-2xl" : "bottom-4 left-5 text-5xl",
-        )}
-      >
-        {watermark}
-      </span>
-      <span
-        className={cn(
-          "absolute text-[8px] font-semibold uppercase tracking-[0.32em] text-white/55",
-          compact ? "left-3 top-2.5" : "left-5 top-4",
-        )}
-      >
-        Halcyon
-      </span>
+      {showImage ? (
+        <img
+          src={src as string}
+          alt={alt}
+          loading="lazy"
+          decoding="async"
+          onError={() => setImageFailed(true)}
+          className="absolute inset-0 h-full w-full object-cover object-center"
+        />
+      ) : (
+        <>
+          <div
+            className="absolute -left-16 -top-20 h-56 w-56 rounded-full opacity-35 blur-2xl"
+            style={{ background: palette.accent }}
+          />
+          <div className="absolute -bottom-24 -right-10 h-64 w-64 rounded-full bg-white/20 blur-3xl" />
+          <svg
+            viewBox="0 0 300 200"
+            className="absolute inset-0 h-full w-full text-white opacity-[0.22]"
+            fill="none"
+            stroke="currentColor"
+            preserveAspectRatio="xMidYMid slice"
+          >
+            <circle cx="238" cy="38" r="58" strokeWidth="0.7" />
+            <circle cx="238" cy="38" r="88" strokeWidth="0.5" />
+            <circle cx="238" cy="38" r="118" strokeWidth="0.35" />
+            <path d="M-10 172C58 122 118 196 202 132S306 66 330 92" strokeWidth="0.8" />
+          </svg>
+          <div
+            className="absolute inset-0 opacity-20"
+            style={{
+              backgroundImage: "radial-gradient(circle at 1px 1px, white 1px, transparent 0)",
+              backgroundSize: "16px 16px",
+            }}
+          />
+          <Icon
+            className={cn(
+              "absolute text-white/15",
+              compact ? "-bottom-4 -right-2 h-24 w-24" : "-bottom-8 -right-4 h-44 w-44",
+            )}
+            strokeWidth={0.75}
+          />
+          <span
+            className={cn(
+              "absolute font-display italic leading-none text-white/15",
+              compact ? "bottom-2 left-3 text-2xl" : "bottom-4 left-5 text-5xl",
+            )}
+          >
+            {watermark}
+          </span>
+          <span
+            className={cn(
+              "absolute text-[8px] font-semibold uppercase tracking-[0.32em] text-white/55",
+              compact ? "left-3 top-2.5" : "left-5 top-4",
+            )}
+          >
+            Halcyon
+          </span>
+        </>
+      )}
     </div>
   );
 }

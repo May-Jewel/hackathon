@@ -60,7 +60,7 @@ export function TodayMoodFlower() {
       to="/emotions"
       aria-label={label}
       title={label}
-      className="group grid h-14 w-14 shrink-0 place-items-center rounded-full transition hover:bg-blush/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berry"
+      className="group grid h-24 w-24 shrink-0 place-items-center rounded-full transition hover:bg-blush/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berry"
     >
       <MoodFlower
         value={todayMood ? todayMood.mood_value : null}

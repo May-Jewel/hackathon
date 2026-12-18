@@ -25,6 +25,7 @@ export interface NewsItem {
   published_at: string;
   category: string;
   featured: number;
+  image_url?: string | null;
 }
 
 export interface HealthArticle {

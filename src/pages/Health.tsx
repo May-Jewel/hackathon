@@ -10,6 +10,7 @@ import {
 import { CoverArt } from "../components/CoverArt";
 import { Modal } from "../components/Modal";
 import { PageHeader, SectionHeading, Tag } from "../components/ui";
+import { WellnessReminder } from "../components/WellnessReminder";
 import { useLang } from "../context/LanguageContext";
 import { api } from "../lib/api";
 import { cn, formatDate } from "../lib/format";
@@ -64,6 +65,11 @@ export default function Health() {
           </span>
         }
       />
+
+      {/* Gentle wellness reminder */}
+      <div className="mb-6 sm:mb-8">
+        <WellnessReminder />
+      </div>
 
       {/* Health library */}
       <section>

@@ -365,7 +365,12 @@ function FeaturedCarousel({ items }: { items: NewsItem[] }) {
           {items.map((item) => (
             <article key={item.id} className="grid min-w-full md:grid-cols-[1.1fr_0.9fr]" aria-roledescription="slide">
               <div className="relative order-first min-h-[240px] md:order-last md:min-h-[430px]">
-                <CoverArt category={item.category} className="absolute inset-0 h-full w-full" />
+                <CoverArt
+                  category={item.category}
+                  src={item.image_url}
+                  alt=""
+                  className="absolute inset-0 h-full w-full"
+                />
                 <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-transparent md:bg-gradient-to-l" />
               </div>
               <div className="flex flex-col justify-center p-6 sm:p-8 lg:p-10">
@@ -455,7 +460,13 @@ function NewsCard({ item, index }: { item: NewsItem; index: number }) {
       style={{ animationDelay: `${Math.min(index, 5) * 60}ms` }}
     >
       <a href={item.source_url} target="_blank" rel="noopener noreferrer" className="block" aria-label={`Open source: ${item.title}`}>
-        <CoverArt category={item.category} className="h-[152px] w-full transition duration-500 group-hover:scale-[1.01]" compact />
+        <CoverArt
+          category={item.category}
+          src={item.image_url}
+          alt=""
+          className="h-[152px] w-full transition duration-500 group-hover:scale-[1.01]"
+          compact
+        />
       </a>
       <div className="flex flex-1 flex-col p-5">
         <div className="flex flex-wrap items-center gap-2">

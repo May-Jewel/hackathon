@@ -74,7 +74,8 @@ CREATE TABLE IF NOT EXISTS news_articles (
     source_url TEXT NOT NULL,
     published_at TEXT NOT NULL,
     category TEXT NOT NULL,
-    featured INTEGER NOT NULL DEFAULT 0
+    featured INTEGER NOT NULL DEFAULT 0,
+    image_url TEXT
 );
 
 CREATE TABLE IF NOT EXISTS health_articles (
@@ -132,6 +133,7 @@ NEWS = [
         "published_at": "2024-09-16",
         "category": "Rights",
         "featured": 1,
+        "image_url": "/news/gender-snapshot.jpg",
     },
     {
         "title": "Women, Business and the Law 2024: the legal gaps that still hold women back",
@@ -141,6 +143,7 @@ NEWS = [
         "published_at": "2024-03-04",
         "category": "Careers",
         "featured": 0,
+        "image_url": "/news/women-business-law.jpg",
     },
     {
         "title": "What the 2025 employment outlook says about women's work",
@@ -150,6 +153,7 @@ NEWS = [
         "published_at": "2025-01-20",
         "category": "Careers",
         "featured": 0,
+        "image_url": "/news/employment-outlook.jpg",
     },
     {
         "title": "Leadership in education: the 2024/5 Global Education Monitoring Report",
@@ -159,6 +163,7 @@ NEWS = [
         "published_at": "2024-10-31",
         "category": "Education",
         "featured": 0,
+        "image_url": "/news/education-leadership.jpg",
     },
     {
         "title": "State of World Population 2024: bodily autonomy and the power to choose",
@@ -168,6 +173,7 @@ NEWS = [
         "published_at": "2024-04-17",
         "category": "Health",
         "featured": 0,
+        "image_url": "/news/bodily-autonomy.jpg",
     },
     {
         "title": "16 Days of Activism: how communities can help end gender-based violence",
@@ -177,6 +183,7 @@ NEWS = [
         "published_at": "2024-11-25",
         "category": "Community",
         "featured": 0,
+        "image_url": "/news/activism-community.jpg",
     },
     {
         "title": "UN Women Asia-Pacific: regional news and programmes",
@@ -186,6 +193,7 @@ NEWS = [
         "published_at": "2025-06-01",
         "category": "Global",
         "featured": 0,
+        "image_url": "/news/asia-pacific.jpg",
     },
 ]
 
@@ -290,7 +298,7 @@ HEALTH_ARTICLES = [
 
 EVENTS = [
     {
-        "title": "Her Voices: a storytelling circle",
+        "title": "Your Voices: a storytelling circle",
         "description": "A gentle, facilitated online circle for sharing everyday stories — or simply listening. Cameras optional, participation always voluntary.",
         "event_type": "Storytelling",
         "event_date": "2026-12-20T18:00:00+06:30",
@@ -322,7 +330,7 @@ EVENTS = [
         "registration_status": "open",
     },
     {
-        "title": "Her Together: community meet-up",
+        "title": "Your Together: community meet-up",
         "description": "An informal afternoon to meet other HER members, share what you are working on, and find people to learn with.",
         "event_type": "Meet-up",
         "event_date": "2027-02-14T15:00:00+06:30",
@@ -367,6 +375,10 @@ def _now() -> str:
 def init_db() -> None:
     with get_conn() as conn:
         conn.executescript(SCHEMA)
+        # Migration: add image_url to databases created before the column existed.
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(news_articles)")}
+        if "image_url" not in columns:
+            conn.execute("ALTER TABLE news_articles ADD COLUMN image_url TEXT")
     seed()
 
 
@@ -435,8 +447,8 @@ def seed() -> None:
         if conn.execute("SELECT COUNT(*) FROM news_articles").fetchone()[0] == 0:
             for item in NEWS:
                 conn.execute(
-                    "INSERT INTO news_articles (title, summary, publisher, source_url, published_at, category, featured) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO news_articles (title, summary, publisher, source_url, published_at, category, featured, image_url) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         item["title"],
                         item["summary"],
@@ -445,8 +457,17 @@ def seed() -> None:
                         item["published_at"],
                         item["category"],
                         item["featured"],
+                        item["image_url"],
                     ),
                 )
+
+        # Backfill/refresh cover images on existing rows (idempotent).
+        for item in NEWS:
+            conn.execute(
+                "UPDATE news_articles SET image_url = ? "
+                "WHERE title = ? AND (image_url IS NULL OR image_url <> ?)",
+                (item["image_url"], item["title"], item["image_url"]),
+            )
 
         if conn.execute("SELECT COUNT(*) FROM health_articles").fetchone()[0] == 0:
             for item in HEALTH_ARTICLES:

@@ -36,8 +36,8 @@ export function Logo({
       src="/test.png"
       alt="Halcyon"
       className={cn(
-        "block h-12 max-w-full object-contain",
-        compact && "h-9",
+        "block h-16 max-w-full object-contain",
+        compact && "h-12",
         className,
       )}
     />
