@@ -14,6 +14,7 @@ from typing import Generator, Optional
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from . import career
@@ -77,14 +78,19 @@ COMPANION_SYSTEM_PROMPT = (
 
 app = FastAPI(title="HER API", version="1.0.0", description="A space of her own.")
 
+# Render injects RENDER_EXTERNAL_URL on every deploy; localhost stays for dev.
+_allow_origins = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:4173",
+    "http://127.0.0.1:4173",
+]
+if os.environ.get("RENDER_EXTERNAL_URL"):
+    _allow_origins.append(os.environ["RENDER_EXTERNAL_URL"])
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:4173",
-        "http://127.0.0.1:4173",
-    ],
+    allow_origins=_allow_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -1026,3 +1032,25 @@ def ai_chat(
     # The companion is stateless: nothing from this exchange is written to the database.
     effective_lang = "my" if (body.lang or lang) == "my" else "en"
     return companion_reply(body.message.strip(), body.history, lang=effective_lang)
+
+
+# ---------------------------------------------------------------------------
+# Serve the built React app so one Render service hosts both API and frontend.
+# Registered last: FastAPI matches the specific routes above first, so this
+# catch-all never shadows /api/*, /docs or /openapi.json.
+# ---------------------------------------------------------------------------
+_DIST = Path(__file__).resolve().parent.parent / "dist"
+
+
+@app.get("/{full_path:path}")
+def spa(full_path: str) -> FileResponse:
+    """Serve built frontend files, falling back to index.html for SPA routes."""
+    if full_path.split("/", 1)[0] in {"api", "docs", "openapi"}:
+        raise HTTPException(status_code=404)
+    if not _DIST.is_dir():
+        # Frontend not built yet (local dev uses Vite on :5173 instead).
+        raise HTTPException(status_code=404)
+    candidate = _DIST / full_path
+    if full_path and candidate.is_file():
+        return FileResponse(candidate)
+    return FileResponse(_DIST / "index.html")
